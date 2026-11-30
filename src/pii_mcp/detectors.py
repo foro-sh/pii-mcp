@@ -63,6 +63,14 @@ Patterns:
   before ``=`` (order refs, base64 padding), or a suffixless hit followed by
   another digit group, is left alone; URL path segments (``/ni/AB123456C``)
   are masked.
+- UK VAT number (``vat_id``): uppercase ``GB`` or ``XI`` + 9 digits, compact
+  or printed ``GB 123 4567 82`` (single space or nbsp between groups), with an
+  optional 3-digit branch suffix (``GB 123 4567 82 001``) that is not part of
+  the check. HMRC mod-97 check over the 9 digits with weights
+  ``8 7 6 5 4 3 2 10 1``: remainder 0, or 42 / 55 when the first three digits
+  are 100 or above (python-stdnum ``stdnum/gb/vat.py``). Government and
+  health-authority numbers (``GBGD`` / ``GBHA``) have no check and are left
+  out.
 - German Steuer-IdNr (tax_id): 11 digits, compact or grouped ``12 345 678 901``,
   with structure + mod-11/10 check.
 - German USt-IdNr (``vat_id``): uppercase ``DE`` + 9 digits, compact or
@@ -1147,6 +1155,30 @@ def _scrub_nino(text: str) -> tuple[str, int]:
 
 
 nino_detector = Detector(type="ssn", scrub=_scrub_nino)
+
+GB_VAT_RE = re.compile(
+    rf"\b(?:GB|XI){_ID_SPACE}?[0-9]{{3}}{_ID_SPACE}?[0-9]{{4}}{_ID_SPACE}?[0-9]{{2}}"
+    rf"(?:{_ID_SPACE}?[0-9]{{3}})?\b"
+)
+_GB_VAT_WEIGHTS = (8, 7, 6, 5, 4, 3, 2, 10, 1)
+
+
+def _gb_vat_valid(value: str) -> bool:
+    """HMRC mod-97 check on the first 9 digits; a branch suffix is not checked.
+
+    Same rule as python-stdnum:
+    https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/gb/vat.py
+    """
+    digits = re.sub(r"[^0-9]", "", value)[:9]
+    remainder = sum(w * int(d) for w, d in zip(_GB_VAT_WEIGHTS, digits)) % 97
+    return remainder == 0 or (remainder in (42, 55) and int(digits[:3]) >= 100)
+
+
+def _scrub_gb_vat(text: str) -> tuple[str, int]:
+    return _replace_matches(text, GB_VAT_RE, "[VAT_ID]", _gb_vat_valid)
+
+
+gb_vat_detector = Detector(type="vat_id", scrub=_scrub_gb_vat)
 
 # Compact, or the ``12 345 678 901`` grouping printed on Steuerbescheide and
 # payslips (single space / nbsp between groups).
