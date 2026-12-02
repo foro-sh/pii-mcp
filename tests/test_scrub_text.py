@@ -1193,6 +1193,25 @@ class TestSecret:
         result = scrub_text("authorization: BEARER AbCdEfGhIjKlMnOpQr==")
         assert result["text"] == "authorization: BEARER [SECRET]"
 
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("postgres://app:" + "Sup3rS3cret!" + "@db.internal:5432/prod", "postgres://app:[SECRET]@db.internal:5432/prod"),
+            ("redis://:" + "p4ssw0rd" + "@cache:6379", "redis://:[SECRET]@cache:6379"),
+            ("see https://user:" + "hunter2" + "@example.com/x", "see https://user:[SECRET]@example.com/x"),
+            ("https://x:" + "ghp_" + "a" * 36 + "@github.com", "https://x:[SECRET]@github.com"),
+        ],
+    )
+    def test_masks_url_password_keeps_the_rest(self, text: str, expected: str) -> None:
+        result = scrub_text(text)
+        assert result["text"] == expected
+        assert result["counts"]["secret"] == 1
+        assert result["counts"]["email"] == 0
+
+    def test_url_without_password_untouched(self) -> None:
+        for text in ["ssh://git@github.com:22/org/repo.git", "https://example.com/a?b=c:d@e"]:
+            assert scrub_text(text)["counts"]["secret"] == 0, text
+
     def test_bearer_prefixed_key_counted_once(self) -> None:
         result = scrub_text("Bearer " + "sk-" + "k" * 30)
         assert result["text"] == "Bearer [SECRET]"

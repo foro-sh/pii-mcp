@@ -907,6 +907,26 @@ mod tests {
     }
 
     #[test]
+    fn masks_url_password_keeps_the_rest() {
+        let key = format!("ghp_{}", "a".repeat(36));
+        let cases = [
+            (format!("postgres://app:{}@db.internal:5432/prod", "Sup3rS3cret!"), "postgres://app:[SECRET]@db.internal:5432/prod"),
+            (format!("redis://:{}@cache:6379", "p4ssw0rd"), "redis://:[SECRET]@cache:6379"),
+            (format!("see https://user:{}@example.com/x", "hunter2"), "see https://user:[SECRET]@example.com/x"),
+            (format!("https://x:{key}@github.com"), "https://x:[SECRET]@github.com"),
+        ];
+        for (text, expected) in cases {
+            let r = scrub_text(&text, None, true).unwrap();
+            assert_eq!(r.text, expected);
+            assert_eq!(r.counts["secret"], 1, "{text}");
+            assert_eq!(r.counts["email"], 0, "{text}");
+        }
+        for text in ["ssh://git@github.com:22/org/repo.git", "https://example.com/a?b=c:d@e"] {
+            assert_eq!(scrub_text(text, None, true).unwrap().counts["secret"], 0, "{text}");
+        }
+    }
+
+    #[test]
     fn language_gate_bsn() {
         let langs = vec!["en".to_string()];
         let r = scrub_text("BSN 100000009 on file", Some(&langs), true).unwrap();
