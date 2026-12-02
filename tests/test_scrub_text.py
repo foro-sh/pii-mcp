@@ -171,6 +171,12 @@ class TestBsn:
         result = scrub_text("ticket 123456789 open")
         assert result["counts"]["bsn"] == 0
 
+    def test_masks_4_2_3_grouping(self) -> None:
+        for value in ["1234.56.782", "1234 56 782", "1234-56-782"]:
+            result = scrub_text(f"BSN {value} on file", languages=["nl"])
+            assert result["text"] == "BSN [BSN] on file", value
+        assert scrub_text("ref 1234.56.789", languages=["nl"])["counts"]["bsn"] == 0
+
     def test_no_slice_of_longer(self) -> None:
         result = scrub_text("id 11122233300")
         assert result["counts"]["bsn"] == 0

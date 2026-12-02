@@ -169,7 +169,8 @@ def bsn(r: R) -> str:
     style = r.random()
     if style < 0.6:
         return number
-    return _group(number, (3, 3, 3), r.choice([".", " ", "-"]))
+    groups = (3, 3, 3) if style < 0.8 else (4, 2, 3)
+    return _group(number, groups, r.choice([".", " ", "-"]))
 
 
 def ssn(r: R) -> str:

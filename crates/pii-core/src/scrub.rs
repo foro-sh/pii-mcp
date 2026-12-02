@@ -905,6 +905,17 @@ mod tests {
     }
 
     #[test]
+    fn masks_bsn_grouped_4_2_3() {
+        let langs = vec!["nl".to_string()];
+        for value in ["1234.56.782", "1234 56 782", "1234-56-782"] {
+            let r = scrub_text(&format!("BSN {value} on file"), Some(&langs), true).unwrap();
+            assert_eq!(r.text, "BSN [BSN] on file", "{value}");
+        }
+        let r = scrub_text("ref 1234.56.789", Some(&langs), true).unwrap();
+        assert_eq!(r.counts["bsn"], 0);
+    }
+
+    #[test]
     fn masks_grouped_itin_as_tax_id() {
         let langs = vec!["en".to_string()];
         for value in ["912-70-1234", "900 50 1234", "999\u{2013}94\u{2013}0001"] {

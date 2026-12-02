@@ -1394,6 +1394,8 @@ fn bsn_res() -> &'static [Regex] {
         vec![
             Regex::new(r"\b\d{8,9}\b").unwrap(),
             Regex::new(&format!(r"\b\d{{3}}{sep}\d{{3}}{sep}\d{{3}}\b")).unwrap(),
+            // 4-2-3, as the Belastingdienst prints it (``1234.56.782``).
+            Regex::new(&format!(r"\b\d{{4}}{sep}\d{{2}}{sep}\d{{3}}\b")).unwrap(),
         ]
     })
 }
@@ -1413,11 +1415,14 @@ fn scrub_bsn(text: &str) -> (Option<String>, u32) {
         |v, s, _| not_decimal_fraction(text, s) && bsn_valid_grouped(v),
         false,
     );
-    let src = first.as_deref().unwrap_or(text);
-    let (second, n) =
-        replace_matches(src, &res[1], "[BSN]", |v, _, _| bsn_valid_grouped(v), false);
-    count += n;
-    (second.or(first), count)
+    let mut out = first;
+    for re in &res[1..] {
+        let src = out.as_deref().unwrap_or(text);
+        let (next, n) = replace_matches(src, re, "[BSN]", |v, _, _| bsn_valid_grouped(v), false);
+        count += n;
+        out = next.or(out);
+    }
+    (out, count)
 }
 
 /// Grouped ``YY.MM.DD-SSS.CC`` only (compact 11 digits collides with German

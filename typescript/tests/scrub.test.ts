@@ -204,6 +204,13 @@ describe("scrubText", () => {
     expect(result.counts.ssn).toBe(0);
   });
 
+  it("masks BSN grouped 4-2-3", () => {
+    for (const value of ["1234.56.782", "1234 56 782", "1234-56-782"]) {
+      expect(scrubText(`BSN ${value} on file`, { languages: ["nl"] }).text).toBe("BSN [BSN] on file");
+    }
+    expect(scrubText("ref 1234.56.789", { languages: ["nl"] }).counts.bsn).toBe(0);
+  });
+
   it("skips BSN without nl", () => {
     const result = scrubText("BSN 100000009 on file", { languages: ["en"] });
     expect(result.text).toBe("BSN 100000009 on file");
