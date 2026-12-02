@@ -1348,10 +1348,11 @@ def _phone_international_end(text: str, start: int, _end: int) -> int:
 # Trailing (?!\d)(?![A-Fa-f]{2}) blocks longer digit runs and hex digest glue
 # (e.g. sha256:0123456789abcdef) without rejecting ``0612345678 ASAP``.
 # Optional wrapping parens cover ``(06)12345678``; seps stay single-char so
-# ``0132 / 415-…`` is not glued into one national hit.
+# ``0132 / 415-…`` is not glued into one national hit, except the spaced
+# dash Dutch writing puts after the area code (``06 - 12 34 56 78``).
 PHONE_NL_NATIONAL = (
     re.compile(
-        rf"(?<![\w+])\(?0\d\)?(?:[ .\-/(){_PHONE_SEP_EXTRA}]?\d){{8}}(?!\d)(?![A-Fa-f]{{2}})"
+        rf"(?<![\w+])\(?0\d\)?(?:(?:[ .\-/(){_PHONE_SEP_EXTRA}]| [\-{_GROUP_DASHES}] )?\d){{8}}(?!\d)(?![A-Fa-f]{{2}})"
     ),
     lambda m: _digit_count(m) == 10,
 )

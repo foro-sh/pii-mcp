@@ -1006,7 +1006,8 @@ function phoneInternationalEnd(text, start) {
 }
 var PHONE_NL_NATIONAL = [
   new RegExp(
-    String.raw`(?<![\w+])\(?0\d\)?(?:[ .\-/()${PHONE_SEP_EXTRA}]?\d){8}(?!\d)(?![A-Fa-f]{2})`,
+    // `06 - 12 34 56 78`: the spaced dash Dutch writing puts after the area code.
+    String.raw`(?<![\w+])\(?0\d\)?(?:(?:[ .\-/()${PHONE_SEP_EXTRA}]| [\-${GROUP_DASHES}] )?\d){8}(?!\d)(?![A-Fa-f]{2})`,
     "g"
   ),
   (m) => digitCount(m) === 10
