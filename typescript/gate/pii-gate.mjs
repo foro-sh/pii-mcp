@@ -1268,7 +1268,7 @@ var DOB_GAP = String.raw`(?:[ \t${GROUP_SPACES}:=|"'${"`"}*_>\\\u2018\u2019\u201
 var DOB_WORD_SEP = String.raw`[ _\t${GROUP_SPACES}\-]{0,3}`;
 function dobRe(labels) {
   return new RegExp(
-    `(?:${labels})${DOB_GAP}(${DOB_DATE})`,
+    `(?:${labels})${DOB_GAP}(?:${ci("is")}[tT]?${DOB_SPACES})?(${DOB_DATE})`,
     "gu"
   );
 }

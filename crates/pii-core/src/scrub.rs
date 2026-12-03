@@ -844,6 +844,8 @@ mod tests {
             ("{\\\"dob\\\":\\\"1990-04-23\\\"}", &["en"][..], "{\\\"dob\\\":\\\"[DATE_OF_BIRTH]\\\"}"),
             ("geb. am 23.04.1990 geb. op 14-07-1988", &["nl", "de"][..], "geb. am [DATE_OF_BIRTH] geb. op [DATE_OF_BIRTH]"),
             ("geb. 14-7-'88, DOB 4/23/'90", &["nl", "en"][..], "geb. [DATE_OF_BIRTH], DOB [DATE_OF_BIRTH]"),
+            ("date of birth is 12 March 1985, geboortedatum is 12 maart 1985", &["en", "nl"][..], "date of birth is [DATE_OF_BIRTH], geboortedatum is [DATE_OF_BIRTH]"),
+            ("Geburtsdatum ist 12.03.1985, DOB: island 1990", &["en", "de"][..], "Geburtsdatum ist [DATE_OF_BIRTH], DOB: island 1990"),
             ("Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990", &["en"][..], "Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990"),
         ] {
             let langs: Vec<String> = langs.iter().map(|l| l.to_string()).collect();

@@ -1199,6 +1199,7 @@ class TestDob:
             "DOB unknown, born in 1990",
             "Date of birth\n1990-04-23",
             "geboren in Utrecht op 14-07-1988",
+            "DOB: island 1990",
         ]:
             assert scrub_text(text, languages=["en", "nl", "de"])["text"] == text
 
@@ -1232,6 +1233,10 @@ class TestDob:
             ("DOB 23\u201304\u20131990", ["en"]),
             ("DOB\u202f14\u00a0Jul\u20091988", ["en"]),
             ("GEBOREN OP 1 MÄRZ 1990", ["nl", "de"]),
+            ("date of birth is 12 March 1985", ["en"]),
+            ("Born on: March 12, 1985", ["en"]),
+            ("geboortedatum is 12 maart 1985", ["nl"]),
+            ("Geburtsdatum ist 12.03.1985", ["de"]),
         ]
         for text, languages in cases:
             result = scrub_text(text, languages=languages)

@@ -58,6 +58,7 @@ const FIXTURES = [
   "Date of b\u0131rth: 14-07-1988; B\u0130RTH DATE 14-07-1988",
   "Geburtsdatum: 23.04.1990",
   "born on April 23, 1990",
+  "date of birth is 12 March 1985, Geburtsdatum ist 12.03.1985",
   // clean / near-misses
   "hello world",
   "REF-4111-1111-1111-1111",

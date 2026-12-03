@@ -2268,6 +2268,7 @@ fn dob_re(labels: &str) -> Regex {
     );
     let year = "(?:[0-9]{4}|['\u{2019}]?[0-9]{2})";
     let of = ci("of");
+    let is = ci("is");
     let date = [
         format!(r"[0-9]{{4}}{sep}[0-9]{{1,2}}{sep}[0-9]{{1,2}}"),
         format!(r"[0-9]{{4}}{sep}{month}{sep}[0-9]{{1,2}}"),
@@ -2283,7 +2284,7 @@ fn dob_re(labels: &str) -> Regex {
     .join("|");
     let gap_spaces = group_class(&GROUP_SPACES);
     Regex::new(&format!(
-        r#"(?:{labels})(?:[ \t{gap_spaces}:=|"'`*_>\\\x{{2018}}\x{{2019}}\x{{201c}}\x{{201d}}\x{{201e}}\x{{ab}}\x{{bb}}{dashes}-]|</?[A-Za-z][A-Za-z0-9]{{0,9}}>){{0,24}}({date})"#
+        r#"(?:{labels})(?:[ \t{gap_spaces}:=|"'`*_>\\\x{{2018}}\x{{2019}}\x{{201c}}\x{{201d}}\x{{201e}}\x{{ab}}\x{{bb}}{dashes}-]|</?[A-Za-z][A-Za-z0-9]{{0,9}}>){{0,24}}(?:{is}[tT]?{spaces})?({date})"#
     ))
     .unwrap()
 }

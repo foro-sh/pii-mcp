@@ -142,7 +142,7 @@
  *   Datum; any case, English words joined by up to three spaces, ``_`` or
  *   ``-``, or nothing). Numeric ``Y-M-D`` / ``D-M-Y`` / ``M-D-Y`` (also
  *   spaced, or eight bare digits) or a month name with a day and year;
- *   markup and short tags may sit between label and
+ *   markup, short tags and an ``is`` / ``ist`` may sit between label and
  *   date. Only the date is masked. A date followed by more digits is left
  *   alone. A payload key is not a label: ``scrubPayload`` scrubs each value
  *   on its own. Same rules as the Python module docstring.
@@ -1791,7 +1791,7 @@ const DOB_WORD_SEP = String.raw`[ _\t${GROUP_SPACES}\-]{0,3}`;
 
 function dobRe(labels: string): RegExp {
   return new RegExp(
-    `(?:${labels})${DOB_GAP}(${DOB_DATE})`,
+    `(?:${labels})${DOB_GAP}(?:${ci("is")}[tT]?${DOB_SPACES})?(${DOB_DATE})`,
     "gu",
   );
 }

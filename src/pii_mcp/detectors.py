@@ -152,7 +152,8 @@ Patterns:
   (``patient_dob``). Up to 24 spaces, tabs, ``:``, ``=``, ``|``, quotes,
   backticks, ``*``, ``_``, ``>``, backslashes, dashes or short HTML/XML tags
   (``</b>``, ``<td>``) sit between label and date (Markdown, HTML, escaped
-  JSON). Dates: ``1990-04-23``, ``14-07-1988`` / ``07/14/88`` /
+  JSON), then an optional ``is`` / ``ist`` (``date of birth is 12 March
+  1985``). Dates: ``1990-04-23``, ``14-07-1988`` / ``07/14/88`` /
   ``14-7-'88`` / ``23. 04. 1990`` / ``23 04 1990`` / ``14 07 88`` / ``1990
   04 23`` (day and month in either order), ``19900423`` / ``14071988``, and
   a month name (en/nl/de, full or abbreviated) with a day and year (``23.
@@ -1685,7 +1686,7 @@ _DOB_WORD_SEP = rf"[ _\t{_GROUP_SPACES}-]{{0,3}}"
 
 def _dob_re(labels: str) -> re.Pattern[str]:
     return re.compile(
-        rf"(?:{labels}){_DOB_GAP}({_DOB_DATE})"
+        rf"(?:{labels}){_DOB_GAP}(?:{_ci('is')}[tT]?{_DOB_SPACES})?({_DOB_DATE})"
     )
 
 
