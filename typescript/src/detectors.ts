@@ -435,22 +435,29 @@ function emailShouldPeel(text: string, start: number, end: number): boolean {
 const EMAIL_DOMAIN_RUN_RE = /[\p{L}\p{N}.\-]*/uy;
 
 const EMAIL_AT_RE = new RegExp(EMAIL_AT, "g");
-const EMAIL_STOP_ESCAPE_RE = /%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])/g;
+const EMAIL_STOP_ESCAPES = "%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])";
+const EMAIL_STOP_ESCAPE_RE = new RegExp(EMAIL_STOP_ESCAPES, "g");
+const EMAIL_FORM_STOP_RE = new RegExp(`${EMAIL_STOP_ESCAPES}|\\+`, "g");
 
 /**
  * Start of the local part before the separator at ``at``: past the last
  * encoded delimiter (``%20``, ``%2C``, ``%3D``, ``%40``, …) in
  * ``text.slice(start, at)``, which no unquoted local part contains. ``%`` is a
  * local-part character, so without this an encoded address would take the
- * encoded words and URL before it (``Bel%20me%20op%20jan%40…``).
+ * encoded words and URL before it (``Bel%20me%20op%20jan%40…``). Before a
+ * ``%40`` a literal ``+`` is a form-encoded space (an encoder that writes
+ * ``%40`` writes ``+`` as ``%2B``), so it ends the local part too
+ * (``Mail+jan%40…``).
  */
 function emailLocalStart(text: string, start: number, at: number): number {
+  const stops = text.startsWith("%", at) ? EMAIL_FORM_STOP_RE : EMAIL_STOP_ESCAPE_RE;
   let last = start;
-  for (const escape of text.slice(start, at).matchAll(EMAIL_STOP_ESCAPE_RE)) {
-    last = start + escape.index! + escape[0].length;
+  for (const stop of text.slice(start, at).matchAll(stops)) {
+    last = start + stop.index! + stop[0].length;
   }
   return last;
 }
+
 const EMAIL_LOCAL_CHAR_RE = new RegExp(EMAIL_LOCAL_CLASS, "u");
 const EMAIL_STICKY_RE = new RegExp(EMAIL_RE.source, "uy");
 
@@ -463,12 +470,12 @@ const EMAIL_STICKY_RE = new RegExp(EMAIL_RE.source, "uy");
  * ``@``. Taking the ``@``s in order keeps the whole-text search result, since
  * a match for one ``@`` starts before any match for the next.
  *
- * A percent-encoded ``%40`` stands for ``@`` throughout. Its characters are
- * local-part characters, so the walk back from one may cross an earlier
- * ``%40``; the regex then needs a valid local part and domain on either side
- * of whichever one it takes. The local part is lazy, so it ends at the first
- * ``%40`` that has a domain after it and a list of encoded addresses stays one
- * hit per address.
+ * A percent-encoded ``%40`` stands for ``@`` throughout. The local part starts
+ * after the last ``%40`` before the separator being tried, but the regex may
+ * still run past that separator to a later one
+ * (``jan%40example.nl@relay.example.org`` is one hit). The local part is lazy,
+ * so it ends at the first ``%40`` that has a domain after it and a list of
+ * encoded addresses stays one hit per address.
  */
 function findEmail(text: string, pos: number): [number, number] | null {
   let dot = -1;
@@ -1446,7 +1453,7 @@ const PHONE_SEP_EXTRA = GROUP_SPACES + GROUP_DASHES;
 // Separators the international pattern and its rescan both accept.
 const PHONE_INTERNATIONAL_SEPS = String.raw` .()\-${PHONE_SEP_EXTRA}`;
 const PHONE_INTERNATIONAL_RE = new RegExp(
-  String.raw`(?:(?<![\w+])(?:\+|00|%2[Bb])|(?<=%[0-9A-Fa-f]{2})(?:00|%2[Bb]))\d(?:[\d${PHONE_INTERNATIONAL_SEPS}+]|%2[089]){6,20}\d`,
+  String.raw`(?:(?<![\w+])(?:\+|00|%2[Bb])|(?<=%[0-9A-Fa-f]{2}|\+)(?:00|%2[Bb]))\d(?:[\d${PHONE_INTERNATIONAL_SEPS}+]|%2[089]){6,20}\d`,
   "g",
 );
 
@@ -1469,9 +1476,10 @@ function isAsciiDigit(ch: string | undefined): boolean {
  *
  * In a URL the number arrives percent-encoded: ``%2B`` for the ``+``, and
  * ``%20``, ``%28``, ``%29`` for a space and the trunk parentheses. A ``%2B``
- * or ``00`` prefix may follow another escape (``%3D%2B31…``). Form encoding
- * writes a space as ``+``, which separates groups after a ``%2B`` or ``00``
- * prefix, not after a literal ``+``.
+ * or ``00`` prefix may follow another escape (``%3D%2B31…``) or a
+ * form-encoded space (``op+%2B31…``). Form encoding writes a space as ``+``,
+ * which separates groups after a ``%2B`` or ``00`` prefix, not after a
+ * literal ``+``.
  */
 function phoneInternationalEnd(text: string, start: number): number {
   const isSep = (k: number) =>

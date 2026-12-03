@@ -233,11 +233,14 @@ function emailShouldPeel(text, start, end) {
 }
 var EMAIL_DOMAIN_RUN_RE = /[\p{L}\p{N}.\-]*/uy;
 var EMAIL_AT_RE = new RegExp(EMAIL_AT, "g");
-var EMAIL_STOP_ESCAPE_RE = /%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])/g;
+var EMAIL_STOP_ESCAPES = "%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])";
+var EMAIL_STOP_ESCAPE_RE = new RegExp(EMAIL_STOP_ESCAPES, "g");
+var EMAIL_FORM_STOP_RE = new RegExp(`${EMAIL_STOP_ESCAPES}|\\+`, "g");
 function emailLocalStart(text, start, at) {
+  const stops = text.startsWith("%", at) ? EMAIL_FORM_STOP_RE : EMAIL_STOP_ESCAPE_RE;
   let last = start;
-  for (const escape of text.slice(start, at).matchAll(EMAIL_STOP_ESCAPE_RE)) {
-    last = start + escape.index + escape[0].length;
+  for (const stop of text.slice(start, at).matchAll(stops)) {
+    last = start + stop.index + stop[0].length;
   }
   return last;
 }
@@ -981,7 +984,7 @@ function digitCount(text) {
 var PHONE_SEP_EXTRA = GROUP_SPACES + GROUP_DASHES;
 var PHONE_INTERNATIONAL_SEPS = String.raw` .()\-${PHONE_SEP_EXTRA}`;
 var PHONE_INTERNATIONAL_RE = new RegExp(
-  String.raw`(?:(?<![\w+])(?:\+|00|%2[Bb])|(?<=%[0-9A-Fa-f]{2})(?:00|%2[Bb]))\d(?:[\d${PHONE_INTERNATIONAL_SEPS}+]|%2[089]){6,20}\d`,
+  String.raw`(?:(?<![\w+])(?:\+|00|%2[Bb])|(?<=%[0-9A-Fa-f]{2}|\+)(?:00|%2[Bb]))\d(?:[\d${PHONE_INTERNATIONAL_SEPS}+]|%2[089]){6,20}\d`,
   "g"
 );
 var PHONE_INTERNATIONAL_SEP_RE = new RegExp(`[${PHONE_INTERNATIONAL_SEPS}]`);

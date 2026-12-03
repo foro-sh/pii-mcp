@@ -114,6 +114,27 @@ describe("scrubText", () => {
     );
   });
 
+  it.each([
+    [
+      "from bounce-jan%40example.nl@lists.example.org and to=Bel%20jan%40example.1x%40foo.com",
+      "from [EMAIL] and to=Bel%20[EMAIL]",
+    ],
+    [
+      "q=Neem+contact+op+met+jan%40example.nl+graag",
+      "q=Neem+contact+op+met+[EMAIL]+graag",
+    ],
+    [
+      "%2C-%40_.nl-@x.comx",
+      "%2C-%40[EMAIL]",
+    ],
+    [
+      "msg=Bel+me+op+%2B31612345678&b=Bel+me+op+0031612345678&c=%2B31612345678+%2B31687654321",
+      "msg=Bel+me+op+[PHONE]&b=Bel+me+op+[PHONE]&c=[PHONE]+[PHONE]",
+    ],
+  ])("masks encoded values after form spaces and earlier %40s: %s", (text, want) => {
+    expect(scrubText(text).text).toBe(want);
+  });
+
   it("leaves %40 and %2B without a full address or number around them", () => {
     for (const text of [
       "sig=abc%40def&x=%40example.com&y=a%40b.c",

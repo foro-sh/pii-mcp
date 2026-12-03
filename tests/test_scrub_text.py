@@ -64,14 +64,22 @@ class TestEmail:
         result = scrub_text("next=%2Fcb%3Fq%3Djan%40example.nl%26x%3D1 m=Bel%20me%20op%20jan%40example.nl")
         assert result["text"] == "next=%2Fcb%3Fq%3D[EMAIL]%26x%3D1 m=Bel%20me%20op%20[EMAIL]"
 
-    def test_masks_phone_with_00_prefix_after_escape_or_form_encoded(self) -> None:
-        result = scrub_text("q%3D0044%2020%207946%200958 p=0044+20+7946+0958", languages=["en"])
-        assert result["text"] == "q%3D[PHONE] p=[PHONE]"
-
     def test_tld_glued_to_encoded_address_is_peeled(self) -> None:
         result = scrub_text("ada@example.comjan%40example.nl")
         assert result["text"] == "[EMAIL][EMAIL]"
         assert result["counts"]["email"] == 2
+
+    def test_encoded_local_part_before_plain_at_masked_whole(self) -> None:
+        result = scrub_text("from bounce-jan%40example.nl@lists.example.org and to=Bel%20jan%40example.1x%40foo.com")
+        assert result["text"] == "from [EMAIL] and to=Bel%20[EMAIL]"
+        assert result["counts"]["email"] == 2
+
+    def test_form_encoded_space_ends_encoded_local_part(self) -> None:
+        result = scrub_text("q=Neem+contact+op+met+jan%40example.nl+graag")
+        assert result["text"] == "q=Neem+contact+op+met+[EMAIL]+graag"
+
+    def test_plus_stays_in_local_part_before_plain_at(self) -> None:
+        assert scrub_text("mail jan+tag@example.nl")["text"] == "mail [EMAIL]"
 
     def test_redos_bounded_local_part(self) -> None:
         text = "x" * 999_970 + " contact ada@example.com now"
@@ -722,6 +730,16 @@ class TestPhone:
     def test_masks_form_encoded_phone(self) -> None:
         result = scrub_text("phone=%2B44+20+7946+0958&x=1", languages=["en"])
         assert result["text"] == "phone=[PHONE]&x=1"
+
+    def test_masks_phone_with_00_prefix_after_escape_or_form_encoded(self) -> None:
+        result = scrub_text("q%3D0044%2020%207946%200958 p=0044+20+7946+0958", languages=["en"])
+        assert result["text"] == "q%3D[PHONE] p=[PHONE]"
+
+    def test_masks_encoded_prefix_after_form_encoded_space(self) -> None:
+        text = "msg=Bel+me+op+%2B31612345678&b=Bel+me+op+0031612345678&c=%2B31612345678+%2B31687654321"
+        result = scrub_text(text, languages=["en"])
+        assert result["text"] == "msg=Bel+me+op+[PHONE]&b=Bel+me+op+[PHONE]&c=[PHONE]+[PHONE]"
+        assert result["counts"]["phone"] == 4
 
     def test_masks_percent_encoded_trunk(self) -> None:
         result = scrub_text("p=%2B44%20%280%29%2020%207946%200958", languages=["en"])

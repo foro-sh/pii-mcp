@@ -269,61 +269,98 @@ fn is_full_email(cand: &str) -> bool {
         .is_match(cand)
 }
 
-/// ``EMAIL_RE`` with Python's trailing ``(?!@)``: the linear engine has no
-/// lookahead, so the address is group 1 and a following non-``@`` char (or
-/// the end of text) must match too. Leftmost-first then picks the span
+/// Leftmost address at or after ``pos``: Python's ``_find_email``. The
+/// regex is anchored per separator (``@`` or ``%40``) instead of searched. For
+/// each separator whose domain run holds a dot, the local part starts at the
+/// leftmost local-part char before it (64 at most, never before ``pos``), then
+/// after the last stop in ``email_local_start``; the regex may still run past
+/// that separator to a later one.
+fn find_email_at(text: &str, pos: usize) -> Option<(usize, usize)> {
+    let mut from = pos;
+    while let Some(sep) = email_at_re().find_at(text, from) {
+        let at = sep.start();
+        from = at + 1;
+        let run = email_domain_run_re().find(&text[sep.end()..]).map_or("", |m| m.as_str());
+        if !run.contains('.') {
+            continue;
+        }
+        let window_start = text[pos..at]
+            .char_indices()
+            .rev()
+            .nth(63)
+            .map_or(pos, |(i, _)| pos + i);
+        let walk_start = email_non_local_re()
+            .find_iter(&text[window_start..at])
+            .last()
+            .map_or(window_start, |m| window_start + m.end());
+        let start = email_local_start(text, walk_start, at);
+        if start == at {
+            continue;
+        }
+        if let Some(end) = email_end_from(text, start) {
+            return Some((start, end));
+        }
+    }
+    None
+}
+
+fn email_at_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(EMAIL_AT).unwrap())
+}
+
+fn email_domain_run_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^[\p{L}\p{N}.\-]*").unwrap())
+}
+
+fn email_non_local_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"[^\p{L}\p{N}_.%+\-]").unwrap())
+}
+
+const EMAIL_STOP_ESCAPES: &str = r"%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])";
+
+/// Python's ``_email_local_start``: past the last encoded delimiter before
+/// the separator at ``at``, and before a ``%40`` also past the last literal
+/// ``+`` (a form-encoded space).
+fn email_local_start(text: &str, start: usize, at: usize) -> usize {
+    static ESCAPES: OnceLock<Regex> = OnceLock::new();
+    static FORM: OnceLock<Regex> = OnceLock::new();
+    let stops = if text[at..].starts_with('%') {
+        FORM.get_or_init(|| Regex::new(&format!(r"{EMAIL_STOP_ESCAPES}|\+")).unwrap())
+    } else {
+        ESCAPES.get_or_init(|| Regex::new(EMAIL_STOP_ESCAPES).unwrap())
+    };
+    stops
+        .find_iter(&text[start..at])
+        .last()
+        .map_or(start, |m| start + m.end())
+}
+
+/// ``EMAIL_RE`` with Python's trailing ``(?!@)``, anchored: the linear engine
+/// has no lookahead, so the address is group 1 and a following non-``@`` char
+/// (or the end of text) must match too. Leftmost-first then picks the span
 /// Python's backtracking does (a shorter TLD / domain when the greedy one
 /// runs into ``@``).
-fn email_re() -> &'static Regex {
+fn email_anchored_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| build_email_regex(&format!(r"({})(?:[^@]|\z)", email_pattern())))
+    RE.get_or_init(|| build_email_regex(&format!(r"^({})(?:[^@]|\z)", email_pattern())))
 }
 
-/// Leftmost address at or after ``pos``, its local part starting after the
-/// last encoded delimiter (``%20``, ``%2C``, ``%3D``, ``%40``, …) before the
-/// separator, as in Python's ``_email_local_start``. A separator left with an
-/// empty local part has no address, so the search resumes after it.
-fn find_email_at(text: &str, pos: usize) -> Option<(usize, usize)> {
-    let mut pos = pos;
-    loop {
-        let (start, end) = find_email_span_at(text, pos)?;
-        let span = &text[start..end];
-        let (sep, sep_len) = match (span.rfind('@'), span.rfind("%40")) {
-            (Some(a), Some(p)) if p > a => (start + p, 3),
-            (Some(a), _) => (start + a, 1),
-            (None, Some(p)) => (start + p, 3),
-            (None, None) => unreachable!("an email match holds a separator"),
-        };
-        let local_start = email_stop_escape_re()
-            .find_iter(&text[start..sep])
-            .last()
-            .map_or(start, |m| start + m.end());
-        if local_start < sep {
-            return Some((local_start, end));
-        }
-        pos = sep + sep_len;
-    }
-}
-
-fn email_stop_escape_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r"%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])").unwrap()
-    })
-}
-
-/// Span of the leftmost ``email_re`` match at or after ``pos`` (group 1).
-fn find_email_span_at(text: &str, pos: usize) -> Option<(usize, usize)> {
-    let m = email_re().find_at(text, pos)?;
-    if m.end() < text.len() {
+/// End of the address matched at ``start`` (Python ``EMAIL_RE.match``).
+fn email_end_from(text: &str, start: usize) -> Option<usize> {
+    let tail = &text[start..];
+    let m = email_anchored_re().find(tail)?;
+    if m.end() < tail.len() {
         // ``\z`` only matches at the end of text, so the match ends with the
         // one ``[^@]`` char after the address: drop it, no captures needed.
         let last = m.as_str().chars().next_back()?;
-        return Some((m.start(), m.end() - last.len_utf8()));
+        return Some(start + m.end() - last.len_utf8());
     }
     // At the end of text the tail may be ``\z`` or a last char; ask group 1.
-    let address = email_re().captures_at(text, m.start())?.get(1)?;
-    Some((address.start(), address.end()))
+    let address = email_anchored_re().captures(tail)?.get(1)?;
+    Some(start + address.end())
 }
 
 /// Python/JS shorten when ``(?!@)`` is not enough — TLD may also absorb a
@@ -1697,15 +1734,16 @@ fn phone_left_ok(text: &str, start: usize) -> bool {
 }
 
 /// A ``%2B`` or ``00`` prefix at ``start`` right after another escape
-/// (``%3D%2B31…``).
-fn follows_percent_escape(text: &str, start: usize) -> bool {
+/// (``%3D%2B31…``) or a form-encoded space (``op+%2B31…``).
+fn follows_url_delimiter(text: &str, start: usize) -> bool {
     let bytes = text.as_bytes();
     let rest = &text[start..];
     (rest.starts_with("%2B") || rest.starts_with("%2b") || rest.starts_with("00"))
-        && start >= 3
-        && bytes[start - 3] == b'%'
-        && bytes[start - 2].is_ascii_hexdigit()
-        && bytes[start - 1].is_ascii_hexdigit()
+        && ((start >= 1 && bytes[start - 1] == b'+')
+            || (start >= 3
+                && bytes[start - 3] == b'%'
+                && bytes[start - 2].is_ascii_hexdigit()
+                && bytes[start - 1].is_ascii_hexdigit()))
 }
 
 /// Rich text / PDFs put nbsp, thin / narrow nbsp, or a unicode dash between
@@ -1897,7 +1935,7 @@ fn scrub_phone_international(text: &str) -> (Option<String>, u32) {
         phone_international_re(),
         "[PHONE]",
         |s, _| {
-            if phone_left_ok(text, s) || follows_percent_escape(text, s) {
+            if phone_left_ok(text, s) || follows_url_delimiter(text, s) {
                 phone_international_end(text, s)
             } else {
                 s
