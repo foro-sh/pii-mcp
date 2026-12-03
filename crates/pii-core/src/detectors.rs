@@ -224,8 +224,6 @@ const UNSPACED_RANGES: [(char, char); 13] = [
 ];
 /// Email local part (1–64 chars): Unicode letters / digits plus ``_.%+-``.
 const EMAIL_LOCAL: &str = r"[\p{L}\p{N}_.%+\-]{1,64}";
-/// The ``@``, or its percent-encoded ``%40`` (a query string or redirect
-/// URL); the whole encoded address is masked.
 const EMAIL_AT: &str = "(?:@|%40)";
 
 pub(crate) fn is_unspaced_script(c: char) -> bool {
@@ -249,7 +247,7 @@ fn unspaced_class() -> String {
 fn email_pattern() -> String {
     let unspaced = unspaced_class();
     format!(
-        r"{EMAIL_LOCAL}{EMAIL_AT}[\p{{L}}\p{{N}}-]{{1,63}}(?:\.[\p{{L}}\p{{N}}-]{{1,63}})*\.(?:[[\p{{L}}\p{{Nl}}\p{{No}}]--{unspaced}]{{2,24}}|[[\p{{L}}\p{{Nl}}\p{{No}}]&&{unspaced}]{{2,24}})"
+        r"{EMAIL_LOCAL}?{EMAIL_AT}[\p{{L}}\p{{N}}-]{{1,63}}(?:\.[\p{{L}}\p{{N}}-]{{1,63}})*\.(?:[[\p{{L}}\p{{Nl}}\p{{No}}]--{unspaced}]{{2,24}}|[[\p{{L}}\p{{Nl}}\p{{No}}]&&{unspaced}]{{2,24}})"
     )
 }
 
@@ -281,8 +279,41 @@ fn email_re() -> &'static Regex {
     RE.get_or_init(|| build_email_regex(&format!(r"({})(?:[^@]|\z)", email_pattern())))
 }
 
-/// Span of the leftmost address at or after ``pos`` (group 1 of ``email_re``).
+/// Leftmost address at or after ``pos``, its local part starting after the
+/// last encoded delimiter (``%20``, ``%2C``, ``%3D``, ``%40``, …) before the
+/// separator, as in Python's ``_email_local_start``. A separator left with an
+/// empty local part has no address, so the search resumes after it.
 fn find_email_at(text: &str, pos: usize) -> Option<(usize, usize)> {
+    let mut pos = pos;
+    loop {
+        let (start, end) = find_email_span_at(text, pos)?;
+        let span = &text[start..end];
+        let (sep, sep_len) = match (span.rfind('@'), span.rfind("%40")) {
+            (Some(a), Some(p)) if p > a => (start + p, 3),
+            (Some(a), _) => (start + a, 1),
+            (None, Some(p)) => (start + p, 3),
+            (None, None) => unreachable!("an email match holds a separator"),
+        };
+        let local_start = email_stop_escape_re()
+            .find_iter(&text[start..sep])
+            .last()
+            .map_or(start, |m| start + m.end());
+        if local_start < sep {
+            return Some((local_start, end));
+        }
+        pos = sep + sep_len;
+    }
+}
+
+fn email_stop_escape_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])").unwrap()
+    })
+}
+
+/// Span of the leftmost ``email_re`` match at or after ``pos`` (group 1).
+fn find_email_span_at(text: &str, pos: usize) -> Option<(usize, usize)> {
     let m = email_re().find_at(text, pos)?;
     if m.end() < text.len() {
         // ``\z`` only matches at the end of text, so the match ends with the
@@ -302,7 +333,7 @@ fn email_next_pii_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(&format!(
-            r"^(?:[A-Za-z]{{2}}\d{{2}}[A-Za-z0-9]|\d{{13,19}}|\d{{3}}[- ./]?\d{{2}}[- ./]?\d{{4}}|\d{{3}}[ .]\d{{3}}[ .]\d{{3}}|(?:\d{{1,3}}\.){{3}}\d{{1,3}}|\d{{1,3}}\.\d{{3,8}}|[0-9A-Fa-f]{{2}}([-:/.])[0-9A-Fa-f]{{2}}|(?:[0-9A-Fa-f]{{3,4}}:|::)|{EMAIL_LOCAL}{EMAIL_AT}|[+0]\d)",
+            r"^(?:[A-Za-z]{{2}}\d{{2}}[A-Za-z0-9]|\d{{13,19}}|\d{{3}}[- ./]?\d{{2}}[- ./]?\d{{4}}|\d{{3}}[ .]\d{{3}}[ .]\d{{3}}|(?:\d{{1,3}}\.){{3}}\d{{1,3}}|\d{{1,3}}\.\d{{3,8}}|[0-9A-Fa-f]{{2}}([-:/.])[0-9A-Fa-f]{{2}}|(?:[0-9A-Fa-f]{{3,4}}:|::)|{EMAIL_LOCAL}@|[\p{{L}}\p{{N}}_.+\-]{{1,64}}%40|[+0]\d)",
         ))
         .unwrap()
     })
@@ -1665,6 +1696,18 @@ fn phone_left_ok(text: &str, start: usize) -> bool {
     !(is_word_char(prev) || prev == '+')
 }
 
+/// A ``%2B`` or ``00`` prefix at ``start`` right after another escape
+/// (``%3D%2B31…``).
+fn follows_percent_escape(text: &str, start: usize) -> bool {
+    let bytes = text.as_bytes();
+    let rest = &text[start..];
+    (rest.starts_with("%2B") || rest.starts_with("%2b") || rest.starts_with("00"))
+        && start >= 3
+        && bytes[start - 3] == b'%'
+        && bytes[start - 2].is_ascii_hexdigit()
+        && bytes[start - 1].is_ascii_hexdigit()
+}
+
 /// Rich text / PDFs put nbsp, thin / narrow nbsp, or a unicode dash between
 /// phone groups; every phone pattern accepts them alongside the ASCII seps.
 fn phone_sep_extra() -> String {
@@ -1683,7 +1726,7 @@ fn phone_international_re() -> &'static Regex {
             .collect();
         let phone_sep_extra = phone_sep_extra();
         Regex::new(&format!(
-            r"(?:\+|00|%2[Bb])\d(?:[\d{ascii}{phone_sep_extra}]|%20){{6,20}}\d"
+            r"(?:\+|00|%2[Bb])\d(?:[\d{ascii}{phone_sep_extra}+]|%2[089]){{6,20}}\d"
         ))
         .unwrap()
     })
@@ -1710,13 +1753,20 @@ fn is_decimal(c: char) -> bool {
 /// digits, not counting a ``00`` prefix or a ``(0)`` trunk. Past 15 digits it
 /// holds more than one number (``… 1234567 (06) 12345678``,
 /// ``… 0958 - 020 7946 …``); no split point is reliable, and any tail left out
-/// could be a subscriber part, so the whole run is masked. In a URL the ``+``
-/// and the spaces arrive percent-encoded, as ``%2B`` and ``%20``.
+/// could be a subscriber part, so the whole run is masked.
+///
+/// In a URL the number arrives percent-encoded: ``%2B`` for the ``+``, and
+/// ``%20``, ``%28``, ``%29`` for a space and the trunk parentheses. A ``%2B``
+/// or ``00`` prefix may follow another escape (``%3D%2B31…``). Form encoding
+/// writes a space as ``+``, which separates groups after a ``%2B`` or ``00``
+/// prefix, not after a literal ``+``.
 fn phone_international_end(text: &str, start: usize) -> usize {
     let rest = &text[start..];
+    let plus_separates =
+        rest.starts_with("%2B") || rest.starts_with("%2b") || rest.starts_with("00");
     let mut i = if rest.starts_with("00") {
         2
-    } else if rest.starts_with("%2B") || rest.starts_with("%2b") {
+    } else if plus_separates {
         3
     } else {
         usize::from(rest.starts_with('+'))
@@ -1725,20 +1775,27 @@ fn phone_international_end(text: &str, start: usize) -> usize {
     let mut digits = 0usize;
     let mut prev = '\0';
     while let Some(c) = rest[i..].chars().next() {
-        if is_phone_international_sep(c) {
+        if is_phone_international_sep(c) || (plus_separates && c == '+') {
             prev = c;
             i += c.len_utf8();
             continue;
         }
-        if rest[i..].starts_with("%20") {
-            prev = ' ';
+        if let Some(decoded) = [("%20", ' '), ("%28", '('), ("%29", ')')]
+            .iter()
+            .find(|(escape, _)| rest[i..].starts_with(escape))
+            .map(|&(_, decoded)| decoded)
+        {
+            prev = decoded;
             i += 3;
             continue;
         }
         if !is_decimal(c) {
             break;
         }
-        if prev == '(' && c == '0' && rest[i + 1..].starts_with(')') {
+        if prev == '('
+            && c == '0'
+            && (rest[i + 1..].starts_with(')') || rest[i + 1..].starts_with("%29"))
+        {
             prev = c;
             i += 1;
             continue;
@@ -1840,7 +1897,7 @@ fn scrub_phone_international(text: &str) -> (Option<String>, u32) {
         phone_international_re(),
         "[PHONE]",
         |s, _| {
-            if phone_left_ok(text, s) {
+            if phone_left_ok(text, s) || follows_percent_escape(text, s) {
                 phone_international_end(text, s)
             } else {
                 s

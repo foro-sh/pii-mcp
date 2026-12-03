@@ -776,6 +776,42 @@ mod tests {
         assert_eq!(spaced.text, "p=[PHONE]&y=1");
         let glued = scrub_text("ada@example.comjan%40example.nl", None, true).unwrap();
         assert_eq!(glued.text, "[EMAIL][EMAIL]");
+        let nested = scrub_text(
+            "next=%2Fcb%3Fphone%3D%2B31612345678 q=op%20%2B31687654321%2C%2B31612345678",
+            None,
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            nested.text,
+            "next=%2Fcb%3Fphone%3D[PHONE] q=op%20[PHONE]%2C[PHONE]"
+        );
+        for (text, want) in [
+            ("phone=%2B44+20+7946+0958&x=1", "phone=[PHONE]&x=1"),
+            ("p=%2B44%20%280%29%2020%207946%200958", "p=[PHONE]"),
+            ("call +44 20 7946 0958+12 now", "call [PHONE]+12 now"),
+            (
+                "next=%2Fcb%3Fq%3Djan%40example.nl%26x%3D1 m=Bel%20me%20op%20jan%40example.nl",
+                "next=%2Fcb%3Fq%3D[EMAIL]%26x%3D1 m=Bel%20me%20op%20[EMAIL]",
+            ),
+            (
+                "q%3D0044%2020%207946%200958 p=0044+20+7946+0958",
+                "q%3D[PHONE] p=[PHONE]",
+            ),
+            (
+                "msg=mail%20jan%40example.com%20or%20%40jan_dev",
+                "msg=mail%20[EMAIL]%20or%20%40jan_dev",
+            ),
+        ] {
+            assert_eq!(scrub_text(text, None, true).unwrap().text, want);
+        }
+        let list = scrub_text(
+            "to=jan%40example.nl%2Cpiet%40example.nl%2Cklaas%40example.nl",
+            None,
+            true,
+        )
+        .unwrap();
+        assert_eq!(list.counts["email"], 3);
     }
 
     #[test]

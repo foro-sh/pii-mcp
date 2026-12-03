@@ -15,7 +15,9 @@ Patterns:
   is shortened so both hits still redact. A percent-encoded ``%40`` counts as
   the ``@`` (``email=klant%40example.nl`` in a query string), and the whole
   encoded address is masked; it still needs a valid local part and domain
-  on either side.
+  on either side. The local part starts after the last encoded delimiter
+  (``%20``, ``%2C``, ``%3D``, …), as it starts after a space or ``=`` in
+  plain text.
 - Spaced IBANs use separate upper- and lower-case optional-space patterns so a
   trailing word is not swallowed by a mixed-case class. A fourth pattern allows
   mixed case and hyphen/tab/nbsp/slash separators when groups are explicitly separated
@@ -120,8 +122,10 @@ Patterns:
   insensitive), with SA/SD/SS letter-pair rejects.
 - Phone packs: international first (any active pack, before national IDs; a
   ``(0)`` trunk may sit between groups, and a run of groups past 15 digits is
-  masked whole since it holds more than one number; in a URL a ``%2B``
-  prefix stands for the ``+`` and ``%20`` separates groups), NL
+  masked whole since it holds more than one number; in a URL ``%2B``
+  stands for the ``+``, ``%20`` / ``%28`` / ``%29`` for a space and
+  parentheses, and after a ``%2B`` or ``00`` prefix a form-encoded ``+``
+  separates groups), NL
   national (allows ``/`` and parentheses; rejects hex-digest glue), NANP, DE
   national (DE excludes exact Dutch ``06…`` 10-digit mobiles and separator-free
   12-digit UPC collisions; same hex-glue guard). All phone forms also accept
@@ -336,7 +340,7 @@ _EMAIL_TLD = (
 )
 _EMAIL_AT = "(?:@|%40)"
 EMAIL_RE = re.compile(
-    rf"{_EMAIL_LOCAL}{_EMAIL_AT}(?:{_EMAIL_ALNUM}|-){{1,63}}"
+    rf"[{_EMAIL_LOCAL_CHARS}]{{1,64}}?{_EMAIL_AT}(?:{_EMAIL_ALNUM}|-){{1,63}}"
     rf"(?:\.(?:{_EMAIL_ALNUM}|-){{1,63}})*\.{_EMAIL_TLD}(?!@)"
 )
 
@@ -352,7 +356,7 @@ _EMAIL_NEXT_PII_RE = re.compile(
     r"|\d{1,3}\.\d{3,8}"  # location lat
     r"|[0-9A-Fa-f]{2}([-:/.])[0-9A-Fa-f]{2}"  # MAC
     r"|(?:[0-9A-Fa-f]{3,4}:|::)"  # IPv6 (3–4 digit hextet or compressed)
-    rf"|{_EMAIL_LOCAL}{_EMAIL_AT}"  # another email
+    rf"|{_EMAIL_LOCAL}@|[\w.+-]{{1,64}}%40"  # another email
     r"|[+0]\d"  # phone-ish
     r")"
 )
@@ -388,6 +392,20 @@ def _email_should_peel(text: str, start: int, end: int) -> bool:
 
 
 _EMAIL_AT_RE = re.compile(_EMAIL_AT)
+_EMAIL_STOP_ESCAPE_RE = re.compile(r"%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])")
+
+
+def _email_local_start(text: str, start: int, at: int) -> int:
+    """Start of the local part before the separator at ``at``: past the last
+    encoded delimiter (``%20``, ``%2C``, ``%3D``, ``%40``, …) in
+    ``text[start:at]``, which no unquoted local part contains. ``%`` is a
+    local-part character, so without this an encoded address would take the
+    encoded words and URL before it (``Bel%20me%20op%20jan%40…``,
+    ``%2Fcb%3Fq%3Djan%40…``)."""
+    last = start
+    for escape in _EMAIL_STOP_ESCAPE_RE.finditer(text, start, at):
+        last = escape.end()
+    return last
 _EMAIL_DOMAIN_RUN_RE = re.compile(r"[\w.-]*")
 _EMAIL_NON_LOCAL_RE = re.compile(rf"[^{_EMAIL_LOCAL_CHARS}]")
 
@@ -406,7 +424,9 @@ def _find_email(text: str, pos: int) -> re.Match[str] | None:
     A percent-encoded ``%40`` (a query string or redirect URL) stands for
     ``@`` throughout. Its characters are local-part characters, so the walk
     back from one may cross an earlier ``%40``; the regex then needs a valid
-    local part and domain on either side of whichever one it takes."""
+    local part and domain on either side of whichever one it takes. The
+    local part is lazy, so it ends at the first ``%40`` that has a domain
+    after it and a list of encoded addresses stays one hit per address."""
     sep = _EMAIL_AT_RE.search(text, pos)
     while sep is not None:
         at = sep.start()
@@ -417,7 +437,9 @@ def _find_email(text: str, pos: int) -> re.Match[str] | None:
             # last non-local one, searched in the reversed 64-char window.
             before = text[max(pos, at - 64) : at][::-1]
             stop = _EMAIL_NON_LOCAL_RE.search(before)
-            start = at - (stop.start() if stop else len(before))
+            start = _email_local_start(
+                text, at - (stop.start() if stop else len(before)), at
+            )
             if start < at and (match := EMAIL_RE.match(text, start)) is not None:
                 return match
         sep = _EMAIL_AT_RE.search(text, at + 1)
@@ -1313,8 +1335,8 @@ _PHONE_SEP_EXTRA = _GROUP_SPACES + _GROUP_DASHES
 # Separators the international pattern and its rescan both accept.
 _PHONE_INTERNATIONAL_SEP_CHARS = " .()-" + _PHONE_SEP_EXTRA
 PHONE_INTERNATIONAL_RE = re.compile(
-    rf"(?<![\w+])(?:\+|00|%2[Bb])\d"
-    rf"(?:[\d{re.escape(_PHONE_INTERNATIONAL_SEP_CHARS)}]|%20){{6,20}}\d"
+    r"(?:(?<![\w+])(?:\+|00|%2[Bb])|(?<=%[0-9A-Fa-f]{2})(?:00|%2[Bb]))\d"
+    rf"(?:[\d{re.escape(_PHONE_INTERNATIONAL_SEP_CHARS)}+]|%2[089]){{6,20}}\d"
 )
 _PHONE_INTERNATIONAL_SEPS = frozenset(_PHONE_INTERNATIONAL_SEP_CHARS)
 
@@ -1328,28 +1350,36 @@ def _phone_international_end(text: str, start: int, _end: int) -> int:
     digits, not counting a ``00`` prefix or a ``(0)`` trunk. Past 15
     digits it holds more than one number (``… 1234567 (06) 12345678``,
     ``… 0958 - 020 7946 …``); no split point is reliable, and any tail left
-    out could be a subscriber part, so the whole run is masked. In a URL
-    the ``+`` and the spaces arrive percent-encoded, as ``%2B`` and ``%20``.
+    out could be a subscriber part, so the whole run is masked.
+
+    In a URL the number arrives percent-encoded: ``%2B`` for the ``+``, and
+    ``%20``, ``%28``, ``%29`` for a space and the trunk parentheses. A
+    ``%2B`` or ``00`` prefix may follow another escape (``%3D%2B31…``). Form
+    encoding writes a space as ``+``, which separates groups after a ``%2B``
+    or ``00`` prefix, not after a literal ``+``.
     """
     end = start
     digits = 0
+    plus_separates = text.startswith(("%2B", "%2b", "00"), start)
     if text.startswith("00", start):
         i = start + 2
-    elif text.startswith(("%2B", "%2b"), start):
+    elif plus_separates:
         i = start + 3
     else:
         i = start + 1 if text[start] == "+" else start
     while i < len(text):
         ch = text[i]
-        if ch in _PHONE_INTERNATIONAL_SEPS:
+        if ch in _PHONE_INTERNATIONAL_SEPS or (plus_separates and ch == "+"):
             i += 1
             continue
-        if text.startswith("%20", i):
+        if text.startswith(("%20", "%28", "%29"), i):
             i += 3
             continue
         if not ch.isdecimal():
             break
-        if text[i - 1] == "(" and text.startswith("0)", i):
+        if (text[i - 1] == "(" or text.endswith("%28", 0, i)) and text.startswith(
+            ("0)", "0%29"), i
+        ):
             i += 1
             continue
         run = i

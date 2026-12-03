@@ -363,8 +363,6 @@ const UNSPACED_CHAR_RE = new RegExp(`[${UNSPACED_SCRIPTS}]`, "u");
 // One local-part char class, shared with ``findEmail``'s backward walk.
 const EMAIL_LOCAL_CLASS = String.raw`[\p{L}\p{N}_.%+\-]`;
 const EMAIL_LOCAL = `${EMAIL_LOCAL_CLASS}{1,64}`;
-// The ``@``, or its percent-encoded ``%40`` (a query string or redirect URL);
-// the whole encoded address is masked.
 const EMAIL_AT = "(?:@|%40)";
 // TLD chars are Python's ``[^\W\d_]``: letters plus letter-like / other
 // numerics (``Ⅻ``, ``²``), so every backend masks the same span.
@@ -373,12 +371,12 @@ const EMAIL_TLD = String.raw`(?:(?:(?![${UNSPACED_SCRIPTS}])[\p{L}\p{Nl}\p{No}])
 // Letters and digits are Unicode (EAI / IDN: ``josé@example.com``,
 // ``ada@münchen.de``), matching Python's ``\w`` / ``[^\W_]``.
 const EMAIL_RE = new RegExp(
-  String.raw`${EMAIL_LOCAL}${EMAIL_AT}[\p{L}\p{N}\-]{1,63}(?:\.[\p{L}\p{N}\-]{1,63})*\.${EMAIL_TLD}(?!@)`,
+  String.raw`${EMAIL_LOCAL}?${EMAIL_AT}[\p{L}\p{N}\-]{1,63}(?:\.[\p{L}\p{N}\-]{1,63})*\.${EMAIL_TLD}(?!@)`,
   "gu",
 );
 
 const EMAIL_NEXT_PII_RE = new RegExp(
-  String.raw`^(?:[A-Za-z]{2}\d{2}[A-Za-z0-9]|\d{13,19}|\d{3}[- ./]?\d{2}[- ./]?\d{4}|\d{3}[ .]\d{3}[ .]\d{3}|\d{8,9}(?!\d)|(?:\d{1,3}\.){3}\d{1,3}|\d{1,3}\.\d{3,8}|[0-9A-Fa-f]{2}([-:/.])[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{3,4}:|::)|${EMAIL_LOCAL}${EMAIL_AT}|[+0]\d)`,
+  String.raw`^(?:[A-Za-z]{2}\d{2}[A-Za-z0-9]|\d{13,19}|\d{3}[- ./]?\d{2}[- ./]?\d{4}|\d{3}[ .]\d{3}[ .]\d{3}|\d{8,9}(?!\d)|(?:\d{1,3}\.){3}\d{1,3}|\d{1,3}\.\d{3,8}|[0-9A-Fa-f]{2}([-:/.])[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{3,4}:|::)|${EMAIL_LOCAL}@|[\p{L}\p{N}_.+\-]{1,64}%40|[+0]\d)`,
   "u",
 );
 
@@ -437,6 +435,22 @@ function emailShouldPeel(text: string, start: number, end: number): boolean {
 const EMAIL_DOMAIN_RUN_RE = /[\p{L}\p{N}.\-]*/uy;
 
 const EMAIL_AT_RE = new RegExp(EMAIL_AT, "g");
+const EMAIL_STOP_ESCAPE_RE = /%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])/g;
+
+/**
+ * Start of the local part before the separator at ``at``: past the last
+ * encoded delimiter (``%20``, ``%2C``, ``%3D``, ``%40``, …) in
+ * ``text.slice(start, at)``, which no unquoted local part contains. ``%`` is a
+ * local-part character, so without this an encoded address would take the
+ * encoded words and URL before it (``Bel%20me%20op%20jan%40…``).
+ */
+function emailLocalStart(text: string, start: number, at: number): number {
+  let last = start;
+  for (const escape of text.slice(start, at).matchAll(EMAIL_STOP_ESCAPE_RE)) {
+    last = start + escape.index! + escape[0].length;
+  }
+  return last;
+}
 const EMAIL_LOCAL_CHAR_RE = new RegExp(EMAIL_LOCAL_CLASS, "u");
 const EMAIL_STICKY_RE = new RegExp(EMAIL_RE.source, "uy");
 
@@ -452,7 +466,9 @@ const EMAIL_STICKY_RE = new RegExp(EMAIL_RE.source, "uy");
  * A percent-encoded ``%40`` stands for ``@`` throughout. Its characters are
  * local-part characters, so the walk back from one may cross an earlier
  * ``%40``; the regex then needs a valid local part and domain on either side
- * of whichever one it takes.
+ * of whichever one it takes. The local part is lazy, so it ends at the first
+ * ``%40`` that has a domain after it and a list of encoded addresses stays one
+ * hit per address.
  */
 function findEmail(text: string, pos: number): [number, number] | null {
   let dot = -1;
@@ -482,6 +498,7 @@ function findEmail(text: string, pos: number): [number, number] | null {
       }
       start = prev;
     }
+    start = emailLocalStart(text, start, at);
     if (start === at) {
       continue;
     }
@@ -1429,7 +1446,7 @@ const PHONE_SEP_EXTRA = GROUP_SPACES + GROUP_DASHES;
 // Separators the international pattern and its rescan both accept.
 const PHONE_INTERNATIONAL_SEPS = String.raw` .()\-${PHONE_SEP_EXTRA}`;
 const PHONE_INTERNATIONAL_RE = new RegExp(
-  String.raw`(?<![\w+])(?:\+|00|%2[Bb])\d(?:[\d${PHONE_INTERNATIONAL_SEPS}]|%20){6,20}\d`,
+  String.raw`(?:(?<![\w+])(?:\+|00|%2[Bb])|(?<=%[0-9A-Fa-f]{2})(?:00|%2[Bb]))\d(?:[\d${PHONE_INTERNATIONAL_SEPS}+]|%2[089]){6,20}\d`,
   "g",
 );
 
@@ -1447,9 +1464,14 @@ function isAsciiDigit(ch: string | undefined): boolean {
  * digits, not counting a ``00`` prefix or a ``(0)`` trunk. Past 15
  * digits it holds more than one number (``… 1234567 (06) 12345678``,
  * ``… 0958 - 020 7946 …``); no split point is reliable, and any tail left out
- * could be a subscriber part, so the whole run is masked. In a URL the ``+``
- * and the spaces arrive percent-encoded, as ``%2B`` and ``%20``. Digits are
- * ASCII, as JS ``\d`` is.
+ * could be a subscriber part, so the whole run is masked. Digits are ASCII,
+ * as JS ``\d`` is.
+ *
+ * In a URL the number arrives percent-encoded: ``%2B`` for the ``+``, and
+ * ``%20``, ``%28``, ``%29`` for a space and the trunk parentheses. A ``%2B``
+ * or ``00`` prefix may follow another escape (``%3D%2B31…``). Form encoding
+ * writes a space as ``+``, which separates groups after a ``%2B`` or ``00``
+ * prefix, not after a literal ``+``.
  */
 function phoneInternationalEnd(text: string, start: number): number {
   const isSep = (k: number) =>
@@ -1457,26 +1479,29 @@ function phoneInternationalEnd(text: string, start: number): number {
   let end = start;
   let digits = 0;
   let i = start;
+  const plusSeparates =
+    text.startsWith("%2B", start) || text.startsWith("%2b", start) || text.startsWith("00", start);
   if (text.startsWith("00", start)) {
     i += 2;
-  } else if (text.startsWith("%2B", start) || text.startsWith("%2b", start)) {
+  } else if (plusSeparates) {
     i += 3;
   } else if (text[start] === "+") {
     i += 1;
   }
   while (i < text.length) {
-    if (isSep(i)) {
+    if (isSep(i) || (plusSeparates && text[i] === "+")) {
       i += 1;
       continue;
     }
-    if (text.startsWith("%20", i)) {
+    if (["%20", "%28", "%29"].some((escape) => text.startsWith(escape, i))) {
       i += 3;
       continue;
     }
     if (!isAsciiDigit(text[i])) {
       break;
     }
-    if (text[i - 1] === "(" && text.startsWith("0)", i)) {
+    const afterParen = text[i - 1] === "(" || text.slice(i - 3, i) === "%28";
+    if (afterParen && (text.startsWith("0)", i) || text.startsWith("0%29", i))) {
       i += 1;
       continue;
     }

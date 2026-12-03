@@ -51,6 +51,23 @@ class TestEmail:
         assert result["text"] == text
         assert result["counts"]["email"] == 0
 
+    def test_encoded_address_list_counts_each_address(self) -> None:
+        result = scrub_text("to=jan%40example.nl%2Cpiet%40example.nl%2Cklaas%40example.nl")
+        assert result["counts"]["email"] == 3
+        assert "example" not in result["text"]
+
+    def test_encoded_handle_after_address_keeps_whole_tld(self) -> None:
+        result = scrub_text("msg=mail%20jan%40example.com%20or%20%40jan_dev")
+        assert result["text"] == "msg=mail%20[EMAIL]%20or%20%40jan_dev"
+
+    def test_encoded_address_starts_after_encoded_delimiter(self) -> None:
+        result = scrub_text("next=%2Fcb%3Fq%3Djan%40example.nl%26x%3D1 m=Bel%20me%20op%20jan%40example.nl")
+        assert result["text"] == "next=%2Fcb%3Fq%3D[EMAIL]%26x%3D1 m=Bel%20me%20op%20[EMAIL]"
+
+    def test_masks_phone_with_00_prefix_after_escape_or_form_encoded(self) -> None:
+        result = scrub_text("q%3D0044%2020%207946%200958 p=0044+20+7946+0958", languages=["en"])
+        assert result["text"] == "q%3D[PHONE] p=[PHONE]"
+
     def test_tld_glued_to_encoded_address_is_peeled(self) -> None:
         result = scrub_text("ada@example.comjan%40example.nl")
         assert result["text"] == "[EMAIL][EMAIL]"
@@ -695,6 +712,24 @@ class TestPhone:
         result = scrub_text("p=%2b44%2020%207946%200958&y=1 or +31%206%2012345678")
         assert result["text"] == "p=[PHONE]&y=1 or [PHONE]"
         assert result["counts"]["phone"] == 2
+
+    def test_masks_percent_encoded_plus_after_another_escape(self) -> None:
+        text = "next=%2Fcb%3Fphone%3D%2B31612345678 q=op%20%2B31687654321%2C%2B31612345678"
+        result = scrub_text(text, languages=["en"])
+        assert result["text"] == "next=%2Fcb%3Fphone%3D[PHONE] q=op%20[PHONE]%2C[PHONE]"
+        assert result["counts"]["phone"] == 3
+
+    def test_masks_form_encoded_phone(self) -> None:
+        result = scrub_text("phone=%2B44+20+7946+0958&x=1", languages=["en"])
+        assert result["text"] == "phone=[PHONE]&x=1"
+
+    def test_masks_percent_encoded_trunk(self) -> None:
+        result = scrub_text("p=%2B44%20%280%29%2020%207946%200958", languages=["en"])
+        assert result["text"] == "p=[PHONE]"
+
+    def test_plus_separates_groups_only_after_encoded_prefix(self) -> None:
+        result = scrub_text("call +44 20 7946 0958+12 now", languages=["en"])
+        assert result["text"] == "call [PHONE]+12 now"
 
     def test_percent_encoded_plus_inside_token_ignored(self) -> None:
         text = "sig=Zm9v%2B12345678901%2Fabc"

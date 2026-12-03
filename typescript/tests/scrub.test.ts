@@ -93,6 +93,25 @@ describe("scrubText", () => {
     expect(result.counts.phone).toBe(1);
     expect(scrubText("p=%2b44%2020%207946%200958&y=1").text).toBe("p=[PHONE]&y=1");
     expect(scrubText("ada@example.comjan%40example.nl").text).toBe("[EMAIL][EMAIL]");
+    expect(
+      scrubText("next=%2Fcb%3Fphone%3D%2B31612345678 q=op%20%2B31687654321%2C%2B31612345678")
+        .text,
+    ).toBe("next=%2Fcb%3Fphone%3D[PHONE] q=op%20[PHONE]%2C[PHONE]");
+    expect(scrubText("phone=%2B44+20+7946+0958&x=1").text).toBe("phone=[PHONE]&x=1");
+    expect(scrubText("p=%2B44%20%280%29%2020%207946%200958").text).toBe("p=[PHONE]");
+    expect(scrubText("call +44 20 7946 0958+12 now").text).toBe("call [PHONE]+12 now");
+    expect(
+      scrubText("next=%2Fcb%3Fq%3Djan%40example.nl%26x%3D1 m=Bel%20me%20op%20jan%40example.nl")
+        .text,
+    ).toBe("next=%2Fcb%3Fq%3D[EMAIL]%26x%3D1 m=Bel%20me%20op%20[EMAIL]");
+    expect(scrubText("q%3D0044%2020%207946%200958 p=0044+20+7946+0958").text).toBe(
+      "q%3D[PHONE] p=[PHONE]",
+    );
+    const list = scrubText("to=jan%40example.nl%2Cpiet%40example.nl%2Cklaas%40example.nl");
+    expect(list.counts.email).toBe(3);
+    expect(scrubText("msg=mail%20jan%40example.com%20or%20%40jan_dev").text).toBe(
+      "msg=mail%20[EMAIL]%20or%20%40jan_dev",
+    );
   });
 
   it("leaves %40 and %2B without a full address or number around them", () => {
