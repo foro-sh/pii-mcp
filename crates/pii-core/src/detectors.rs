@@ -2200,34 +2200,34 @@ fn bearer_re() -> &'static Regex {
     })
 }
 
+/// The password in a URL's userinfo (``postgres://app:pw@db``, ``redis://:pw@cache``),
+/// up to the last ``@`` of the authority: an unencoded ``p@ss`` is masked whole.
+fn url_credential_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"[A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s/:@]{0,256}:([^\s/]{1,256})@").unwrap()
+    })
+}
+
 fn bearer_credential_valid(value: &str) -> bool {
     value.chars().any(|c| c.is_ascii_digit())
         || value.chars().skip(1).any(|c| c.is_ascii_uppercase())
 }
 
-fn scrub_secret(text: &str) -> (Option<String>, u32) {
-    let (prefixed, mut count) = replace_matches(
-        text,
-        secret_prefix_re(),
-        "[SECRET]",
-        |_, s, e| nl_plate_boundary_ok(text, s, e),
-        false,
-    );
-    let src = prefixed.as_deref().unwrap_or(text);
+/// Mask group 1 of every ``re`` match that ``ok`` accepts, keeping the rest.
+fn mask_credentials(
+    src: &str,
+    re: &Regex,
+    ok: impl Fn(&str, &regex::Captures) -> bool,
+) -> (Option<String>, u32) {
     let mut out: Option<String> = None;
     let mut last = 0usize;
-    for caps in bearer_re().captures_iter(src) {
-        let whole = caps.get(0).unwrap();
-        let cred = caps.get(1).unwrap();
-        if whole.start() > 0 {
-            let prev = src[..whole.start()].chars().next_back().unwrap();
-            if is_word_char(prev) || prev == '-' {
-                continue;
-            }
-        }
-        if !bearer_credential_valid(cred.as_str()) {
+    let mut count = 0u32;
+    for caps in re.captures_iter(src) {
+        if !ok(src, &caps) {
             continue;
         }
+        let cred = caps.get(1).unwrap();
         let buf = out.get_or_insert_with(|| String::with_capacity(src.len()));
         buf.push_str(&src[last..cred.start()]);
         let (rep, masked) = emit("[SECRET]", cred.as_str());
@@ -2240,8 +2240,35 @@ fn scrub_secret(text: &str) -> (Option<String>, u32) {
             buf.push_str(&src[last..]);
             (Some(buf), count)
         }
-        None => (prefixed, count),
+        None => (None, 0),
     }
+}
+
+fn scrub_secret(text: &str) -> (Option<String>, u32) {
+    // URL passwords first, so one that is itself a vendor key is masked once.
+    let (url, mut count) = mask_credentials(text, url_credential_re(), |_, _| true);
+    let src = url.as_deref().unwrap_or(text);
+    let (prefixed, n) = replace_matches(
+        src,
+        secret_prefix_re(),
+        "[SECRET]",
+        |_, s, e| nl_plate_boundary_ok(src, s, e),
+        false,
+    );
+    count += n;
+    let src = prefixed.as_deref().unwrap_or(src);
+    let (bearer, n) = mask_credentials(src, bearer_re(), |src, caps| {
+        let whole = caps.get(0).unwrap();
+        if whole.start() > 0 {
+            let prev = src[..whole.start()].chars().next_back().unwrap();
+            if is_word_char(prev) || prev == '-' {
+                return false;
+            }
+        }
+        bearer_credential_valid(caps.get(1).unwrap().as_str())
+    });
+    count += n;
+    (bearer.or(prefixed).or(url), count)
 }
 
 const UNIVERSAL: &[Detector] = &[

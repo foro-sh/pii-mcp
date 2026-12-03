@@ -139,8 +139,9 @@ Patterns:
   JWTs, bounded by non-``[A-Za-z0-9_-]`` on both sides. After ``Bearer`` (any
   case) only the credential is masked, and only when it is 16+ chars with a
   digit or a non-initial uppercase letter, so ``bearer responsibilities``
-  stays prose. Runs first so a key's digit runs are not taken by phone/ID
-  detectors.
+  stays prose. The password in a URL's userinfo (``scheme://user:pw@host``)
+  is masked too, leaving scheme, user and host. Runs first so a key's digit
+  runs are not taken by phone/ID detectors.
 
 ``UNIVERSAL_DETECTORS`` (secret, email, IBAN, credit card, BIC, MAC, IMEI, IP, location)
 always run; locale detectors are selected by ``languages=`` in the scrub layer.
@@ -1595,6 +1596,9 @@ SECRET_PREFIX_RE = re.compile(
     r"|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"
 )
 BEARER_RE = re.compile(r"[Bb][Ee][Aa][Rr][Ee][Rr][ \t]+([A-Za-z0-9._~+/-]{16,}=*)")
+# The password in a URL's userinfo (``postgres://app:pw@db``, ``redis://:pw@cache``),
+# up to the last ``@`` of the authority: an unencoded ``p@ss`` is masked whole.
+URL_CREDENTIAL_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s/:@]{0,256}:([^\s/]{1,256})@")
 
 
 def _is_secret_edge_char(ch: str) -> bool:
@@ -1611,26 +1615,42 @@ def _bearer_credential_valid(value: str) -> bool:
     return any(c.isdigit() for c in value) or any(c.isupper() for c in value[1:])
 
 
-def _scrub_secret(text: str) -> tuple[str, int]:
-    out, count = _replace_matches(
-        text, SECRET_PREFIX_RE, "[SECRET]", context_ok=_secret_boundary_ok
-    )
+def _mask_credentials(
+    text: str, pattern: re.Pattern[str], ok: Callable[[str, re.Match[str]], bool]
+) -> tuple[str, int]:
+    """Mask group 1 of every ``pattern`` match that ``ok`` accepts, keeping the rest."""
     parts: list[str] = []
     last = 0
-    for match in BEARER_RE.finditer(out):
-        if match.start() > 0 and _is_secret_edge_char(out[match.start() - 1]):
-            continue
-        if not _bearer_credential_valid(match.group(1)):
+    count = 0
+    for match in pattern.finditer(text):
+        if not ok(text, match):
             continue
         replacement, masked = emit("[SECRET]", match.group(1))
-        parts.append(out[last : match.start(1)])
+        parts.append(text[last : match.start(1)])
         parts.append(replacement)
         last = match.end(1)
         count += masked
     if not parts:
-        return out, count
-    parts.append(out[last:])
+        return text, 0
+    parts.append(text[last:])
     return "".join(parts), count
+
+
+def _bearer_ok(text: str, match: re.Match[str]) -> bool:
+    return not (
+        match.start() > 0 and _is_secret_edge_char(text[match.start() - 1])
+    ) and _bearer_credential_valid(match.group(1))
+
+
+def _scrub_secret(text: str) -> tuple[str, int]:
+    # URL passwords first, so one that is itself a vendor key is masked once.
+    out, count = _mask_credentials(text, URL_CREDENTIAL_RE, lambda _t, _m: True)
+    out, n = _replace_matches(
+        out, SECRET_PREFIX_RE, "[SECRET]", context_ok=_secret_boundary_ok
+    )
+    count += n
+    out, n = _mask_credentials(out, BEARER_RE, _bearer_ok)
+    return out, count + n
 
 
 secret_detector = Detector(type="secret", scrub=_scrub_secret)

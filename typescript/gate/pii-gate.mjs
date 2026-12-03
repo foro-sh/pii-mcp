@@ -1194,6 +1194,7 @@ var SECRET_PREFIX_RE = new RegExp(
   "g"
 );
 var BEARER_RE = /[Bb][Ee][Aa][Rr][Ee][Rr][ \t]+([A-Za-z0-9._~+/-]{16,}=*)/g;
+var URL_CREDENTIAL_RE = /[A-Za-z][A-Za-z0-9+.-]{0,30}:\/\/[^\s/:@]{0,256}:([^\s/]{1,256})@/g;
 var SECRET_EDGE_RE = /[A-Za-z0-9_-]/;
 function secretBoundaryOk(text, start, end) {
   return !(start > 0 && SECRET_EDGE_RE.test(text.charAt(start - 1))) && !(end < text.length && SECRET_EDGE_RE.test(text.charAt(end)));
@@ -1201,32 +1202,40 @@ function secretBoundaryOk(text, start, end) {
 function bearerCredentialValid(value) {
   return /\d/.test(value) || /[A-Z]/.test(value.slice(1));
 }
+function maskCredentials(src, pattern, ok) {
+  let out = "";
+  let last = 0;
+  let count = 0;
+  const re = cloneRegExp(pattern);
+  for (let m = re.exec(src); m !== null; m = re.exec(src)) {
+    if (!ok(src, m)) continue;
+    const cred = m[1] ?? "";
+    const credEnd = m.index + m[0].lastIndexOf(cred) + cred.length;
+    const credStart = credEnd - cred.length;
+    const r = mask("[SECRET]", cred);
+    out += src.slice(last, credStart) + r.text;
+    last = credEnd;
+    if (r.masked) count += 1;
+  }
+  if (last === 0) return { text: src, count: 0 };
+  return { text: out + src.slice(last), count };
+}
 function scrubSecret(text) {
+  const url = maskCredentials(text, URL_CREDENTIAL_RE, () => true);
   const prefixed = replaceMatches(
-    text,
+    url.text,
     SECRET_PREFIX_RE,
     "[SECRET]",
     void 0,
     false,
     (t, s, e) => secretBoundaryOk(t, s, e) ? e : s
   );
-  const src = prefixed.text;
-  let count = prefixed.count;
-  let out = "";
-  let last = 0;
-  const re = cloneRegExp(BEARER_RE);
-  for (let m = re.exec(src); m !== null; m = re.exec(src)) {
-    if (m.index > 0 && SECRET_EDGE_RE.test(src.charAt(m.index - 1))) continue;
-    const cred = m[1] ?? "";
-    if (!bearerCredentialValid(cred)) continue;
-    const credStart = m.index + m[0].length - cred.length;
-    const r = mask("[SECRET]", cred);
-    out += src.slice(last, credStart) + r.text;
-    last = m.index + m[0].length;
-    if (r.masked) count += 1;
-  }
-  if (last === 0) return { text: src, count };
-  return { text: out + src.slice(last), count };
+  const bearer = maskCredentials(
+    prefixed.text,
+    BEARER_RE,
+    (src, m) => !(m.index > 0 && SECRET_EDGE_RE.test(src.charAt(m.index - 1))) && bearerCredentialValid(m[1] ?? "")
+  );
+  return { text: bearer.text, count: url.count + prefixed.count + bearer.count };
 }
 var secretDetector = { type: "secret", scrub: scrubSecret };
 var UNIVERSAL_DETECTORS = [

@@ -1144,6 +1144,25 @@ describe("secret", () => {
     expect(result.counts.secret).toBe(1);
   });
 
+  it.each([
+    ["postgres://app:" + "Sup3rS3cret!" + "@db.internal:5432/prod", "postgres://app:[SECRET]@db.internal:5432/prod"],
+    ["redis://:" + "p4ssw0rd" + "@cache:6379", "redis://:[SECRET]@cache:6379"],
+    ["mysql://app:" + "p@ss:w0rd" + "@db/app", "mysql://app:[SECRET]@db/app"],
+    ["see https://user:" + "hunter2" + "@example.com/x", "see https://user:[SECRET]@example.com/x"],
+    ["https://x:" + "ghp_" + "a".repeat(36) + "@github.com", "https://x:[SECRET]@github.com"],
+  ])("masks a URL password and keeps the rest %#", (text, expected) => {
+    const result = scrubText(text);
+    expect(result.text).toBe(expected);
+    expect(result.counts.secret).toBe(1);
+    expect(result.counts.email).toBe(0);
+  });
+
+  it("leaves a URL without a password alone", () => {
+    for (const text of ["ssh://git@github.com:22/org/repo.git", "https://example.com/a?b=c:d@e"]) {
+      expect(scrubText(text).counts.secret).toBe(0);
+    }
+  });
+
   it("masks the bearer credential and keeps the scheme", () => {
     const result = scrubText("Authorization: Bearer abc123def456ghi789jkl012");
     expect(result.text).toBe("Authorization: Bearer [SECRET]");
