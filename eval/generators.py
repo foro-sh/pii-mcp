@@ -484,9 +484,9 @@ def dob_de(r: R) -> str:
 
 
 GENERATOR_PREFIXES: dict[str, list[str]] = {
-    "dob_en": ["DOB: ", "D.O.B. ", "Date Of  Birth: ", "date_of_birth=", "birthDate: ", "born on ", "Born "],
-    "dob_nl": ["Geboortedatum: ", "geboren op ", "geb. ", "geb.datum ", "Geboren "],
-    "dob_de": ["Geburtsdatum: ", "geboren am ", "geb. ", "Geb.-Datum: ", "Geboren "],
+    "dob_en": ["DOB: ", "D.O.B. ", "Date Of  Birth: ", "date_of_birth=", "birthDate: ", "born on ", "Born ", "date of birth is "],
+    "dob_nl": ["Geboortedatum: ", "geboren op ", "geb. ", "geb.datum ", "Geboren ", "geboortedatum is "],
+    "dob_de": ["Geburtsdatum: ", "geboren am ", "geb. ", "Geb.-Datum: ", "Geboren ", "Geburtsdatum ist "],
 }
 
 
@@ -712,6 +712,7 @@ CLEAN: list[tuple[str, Callable[[R], str]]] = [
     ("be_nrn_shaped", lambda r: f"{r.randint(10, 99):02d}.{r.randint(1, 12):02d}.{r.randint(1, 28):02d}-{r.randint(1, 999):03d}.00"),
     ("dob_label_no_date", lambda r: r.choice(["DOB unknown", "born in 1990", "geboren in Utrecht", "Geburtsdatum: unbekannt", "date of birth: n/a"])),
     ("date_other_label", lambda r: f"{r.choice(['invoice date', 'shipped on', 'factuurdatum', 'Lieferdatum', 'reborn'])} {_dob(r, 'en', compact=False)}"),
+    ("date_unlabelled", lambda r: _dob(r, r.choice(["en", "nl", "de"]), compact=False)),
 ]
 
 # Clean text that looks like PII to any pattern matcher (bare 9-digit ids vs
