@@ -446,11 +446,12 @@ _MONTHS = {
     "nl": ["januari", "maart", "mei", "juni", "juli", "okt.", "mrt", "december"],
     "de": ["Januar", "März", "Mai", "Juni", "Juli", "Okt.", "Dez.", "Dezember"],
 }
+_MONTH_ABBRS = {"en": ["Jan", "Apr", "Jul", "Oct"], "nl": ["jan", "mrt", "okt"], "de": ["Jan", "Mär", "Okt"]}
 
 
-def _dob(r: R, lang: str) -> str:
+def _dob(r: R, lang: str, compact: bool = True) -> str:
     year, month, day = r.randint(1930, 2010), r.randint(1, 12), r.randint(1, 28)
-    name = r.choice(_MONTHS[lang])
+    name, abbr = r.choice(_MONTHS[lang]), r.choice(_MONTH_ABBRS[lang])
     forms = [
         f"{year}-{month:02d}-{day:02d}",
         f"{day:02d}-{month:02d}-{year}",
@@ -458,9 +459,15 @@ def _dob(r: R, lang: str) -> str:
         f"{day:02d}/{month:02d}/{year}",
         f"{day:02d}-{month:02d}-{year % 100:02d}",
         f"{day}{'.' if lang == 'de' else ''} {name} {year}",
+        f"{day:02d}-{abbr}-{year}",
+        f"{year}-{abbr}-{day:02d}",
+        f"{day:02d} {month:02d} {year}",
+        f"{day:02d}. {month:02d}. {year}",
     ]
+    if compact:
+        forms.append(f"{year}{month:02d}{day:02d}")
     if lang == "en":
-        forms += [f"{month:02d}/{day:02d}/{year}", f"{name} {day}, {year}"]
+        forms += [f"{month:02d}/{day:02d}/{year}", f"{name} {day}, {year}", f"{abbr} {day} '{year % 100:02d}"]
     return r.choice(forms)
 
 
@@ -476,13 +483,10 @@ def dob_de(r: R) -> str:
     return _dob(r, "de")
 
 
-# A date is only a date of birth after a birth label, so these generators'
-# values are drawn with one of their labels put before them in the template.
-# The label is context, not part of the value scored for a leak.
 GENERATOR_PREFIXES: dict[str, list[str]] = {
-    "dob_en": ["DOB: ", "D.O.B. ", "Date of birth: ", "date_of_birth=", "birthDate: ", "born on ", "Born "],
-    "dob_nl": ["Geboortedatum: ", "geboren op ", "geb. ", "Geboren "],
-    "dob_de": ["Geburtsdatum: ", "geboren am ", "geb. ", "Geboren "],
+    "dob_en": ["DOB: ", "D.O.B. ", "Date Of  Birth: ", "date_of_birth=", "birthDate: ", "born on ", "Born "],
+    "dob_nl": ["Geboortedatum: ", "geboren op ", "geb. ", "geb.datum ", "Geboren "],
+    "dob_de": ["Geburtsdatum: ", "geboren am ", "geb. ", "Geb.-Datum: ", "Geboren "],
 }
 
 
@@ -705,9 +709,9 @@ CLEAN: list[tuple[str, Callable[[R], str]]] = [
     # never validates). A leading-zero birth year is avoided here: that shape
     # also matches ``PHONE_DE_NATIONAL`` regardless of checksum, which would
     # score a pre-existing, unrelated DE-phone false positive instead.
-    ("dob_label_no_date", lambda r: r.choice(["DOB unknown", "born in 1990", "geboren in Utrecht", "Geburtsdatum: unbekannt", "date of birth: n/a"])),
-    ("date_other_label", lambda r: f"{r.choice(['invoice date', 'shipped on', 'factuurdatum', 'Lieferdatum', 'reborn'])} {_dob(r, 'en')}"),
     ("be_nrn_shaped", lambda r: f"{r.randint(10, 99):02d}.{r.randint(1, 12):02d}.{r.randint(1, 28):02d}-{r.randint(1, 999):03d}.00"),
+    ("dob_label_no_date", lambda r: r.choice(["DOB unknown", "born in 1990", "geboren in Utrecht", "Geburtsdatum: unbekannt", "date of birth: n/a"])),
+    ("date_other_label", lambda r: f"{r.choice(['invoice date', 'shipped on', 'factuurdatum', 'Lieferdatum', 'reborn'])} {_dob(r, 'en', compact=False)}"),
 ]
 
 # Clean text that looks like PII to any pattern matcher (bare 9-digit ids vs
