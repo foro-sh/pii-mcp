@@ -1714,8 +1714,9 @@ const SECRET_PREFIX_RE = new RegExp(
   "g",
 );
 const BEARER_RE = /[Bb][Ee][Aa][Rr][Ee][Rr][ \t]+([A-Za-z0-9._~+/-]{16,}=*)/g;
-// The password in a URL's userinfo (``postgres://app:pw@db``, ``redis://:pw@cache``).
-const URL_CREDENTIAL_RE = /[A-Za-z][A-Za-z0-9+.-]{0,30}:\/\/[^\s/:@]{0,256}:([^\s/@]{1,256})@/g;
+// The password in a URL's userinfo (``postgres://app:pw@db``, ``redis://:pw@cache``),
+// up to the last ``@`` of the authority: an unencoded ``p@ss`` is masked whole.
+const URL_CREDENTIAL_RE = /[A-Za-z][A-Za-z0-9+.-]{0,30}:\/\/[^\s/:@]{0,256}:([^\s/]{1,256})@/g;
 const SECRET_EDGE_RE = /[A-Za-z0-9_-]/;
 
 function secretBoundaryOk(text: string, start: number, end: number): boolean {

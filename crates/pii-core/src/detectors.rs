@@ -2200,11 +2200,12 @@ fn bearer_re() -> &'static Regex {
     })
 }
 
-/// The password in a URL's userinfo (``postgres://app:pw@db``, ``redis://:pw@cache``).
+/// The password in a URL's userinfo (``postgres://app:pw@db``, ``redis://:pw@cache``),
+/// up to the last ``@`` of the authority: an unencoded ``p@ss`` is masked whole.
 fn url_credential_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"[A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s/:@]{0,256}:([^\s/@]{1,256})@").unwrap()
+        Regex::new(r"[A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s/:@]{0,256}:([^\s/]{1,256})@").unwrap()
     })
 }
 

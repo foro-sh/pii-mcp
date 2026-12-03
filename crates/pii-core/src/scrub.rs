@@ -912,6 +912,7 @@ mod tests {
         let cases = [
             (format!("postgres://app:{}@db.internal:5432/prod", "Sup3rS3cret!"), "postgres://app:[SECRET]@db.internal:5432/prod"),
             (format!("redis://:{}@cache:6379", "p4ssw0rd"), "redis://:[SECRET]@cache:6379"),
+            (format!("mysql://app:{}@db/app", "p@ss:w0rd"), "mysql://app:[SECRET]@db/app"),
             (format!("see https://user:{}@example.com/x", "hunter2"), "see https://user:[SECRET]@example.com/x"),
             (format!("https://x:{key}@github.com"), "https://x:[SECRET]@github.com"),
         ];

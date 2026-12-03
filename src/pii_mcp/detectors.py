@@ -1596,8 +1596,9 @@ SECRET_PREFIX_RE = re.compile(
     r"|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"
 )
 BEARER_RE = re.compile(r"[Bb][Ee][Aa][Rr][Ee][Rr][ \t]+([A-Za-z0-9._~+/-]{16,}=*)")
-# The password in a URL's userinfo (``postgres://app:pw@db``, ``redis://:pw@cache``).
-URL_CREDENTIAL_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s/:@]{0,256}:([^\s/@]{1,256})@")
+# The password in a URL's userinfo (``postgres://app:pw@db``, ``redis://:pw@cache``),
+# up to the last ``@`` of the authority: an unencoded ``p@ss`` is masked whole.
+URL_CREDENTIAL_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s/:@]{0,256}:([^\s/]{1,256})@")
 
 
 def _is_secret_edge_char(ch: str) -> bool:

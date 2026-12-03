@@ -1147,6 +1147,7 @@ describe("secret", () => {
   it.each([
     ["postgres://app:" + "Sup3rS3cret!" + "@db.internal:5432/prod", "postgres://app:[SECRET]@db.internal:5432/prod"],
     ["redis://:" + "p4ssw0rd" + "@cache:6379", "redis://:[SECRET]@cache:6379"],
+    ["mysql://app:" + "p@ss:w0rd" + "@db/app", "mysql://app:[SECRET]@db/app"],
     ["see https://user:" + "hunter2" + "@example.com/x", "see https://user:[SECRET]@example.com/x"],
     ["https://x:" + "ghp_" + "a".repeat(36) + "@github.com", "https://x:[SECRET]@github.com"],
   ])("masks a URL password and keeps the rest %#", (text, expected) => {
