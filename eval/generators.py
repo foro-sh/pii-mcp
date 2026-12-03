@@ -428,6 +428,12 @@ def phone_intl_urlencoded(r: R) -> str:
     return phone_intl(r).replace("+", r.choice(["%2B", "%2b"])).replace(" ", space)
 
 
+def phone_intl_uri_encoded(r: R) -> str:
+    """An international number as WHATWG URLs and ``encodeURI`` write it:
+    ``+`` left literal, spaces as ``%20``."""
+    return phone_intl(r).replace(" ", "%20")
+
+
 _FORBIDDEN_PAIRS = ("SA", "SD", "SS")
 
 
@@ -565,6 +571,7 @@ PII: list[tuple[str, Callable[[R], str], tuple[str, ...]]] = [
     ("phone", phone_de, ("de",)),
     ("phone", phone_intl, ("en",)),
     ("phone", phone_intl_urlencoded, ("en",)),
+    ("phone", phone_intl_uri_encoded, ("en",)),
     ("address", postcode_nl, ("nl",)),
     ("address", postcode_uk, ("en",)),
     ("address", street_nl, ("nl",)),
@@ -685,14 +692,15 @@ TEMPLATES: list[str] = [
     "prefix\t{}\tsuffix",
 ]
 
-URL_TEMPLATES: list[str] = [
+URI_TEMPLATES: list[str] = [
     "https://shop.example.nl/account?q={}&ref=abc123",
     "/callback?state=xyz&value={}",
     "next=%2Fcb%3Fq%3D{}%26ref%3Dabc",
     "msg=Bel%20me%20op%20{}%2C%20dank",
-    "msg=Bel+me+op+{}+of+mail",
 ]
+URL_TEMPLATES: list[str] = [*URI_TEMPLATES, "msg=Bel+me+op+{}+of+mail"]
 GENERATOR_TEMPLATES: dict[str, list[str]] = {
     "email_urlencoded": URL_TEMPLATES,
     "phone_intl_urlencoded": URL_TEMPLATES,
+    "phone_intl_uri_encoded": URI_TEMPLATES,
 }

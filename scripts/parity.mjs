@@ -50,6 +50,11 @@ const FIXTURES = [
   "Kerkstraat 12",
   "221B Baker Street",
   "Hauptstraße 5a",
+  // percent- and form-encoded URLs
+  "next=%2Fcb%3Fq%3Djan%40example.nl%2Cpiet%40example.nl%26p%3D%2B31612345678",
+  "msg=Bel+me+op+%2B31612345678+of+jan%40example.nl+graag",
+  "msg=Bel%20me%20op%20+31%206%2012345678 p=%2B44%20%280%29%2020%207946%200958",
+  "bounce-jan%40example.nl@lists.example.org %2C-%40_.nl-@x.comx",
   // clean / near-misses
   "hello world",
   "REF-4111-1111-1111-1111",
