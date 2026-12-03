@@ -120,12 +120,16 @@ describe("scrubText", () => {
       "from [EMAIL] and to=Bel%20[EMAIL]",
     ],
     [
-      "q=Neem+contact+op+met+jan%40example.nl+graag",
-      "q=Neem+contact+op+met+[EMAIL]+graag",
+      "email=john.smith+newsletter%40gmail.com&q=Mail+jan%40example.nl+graag",
+      "email=[EMAIL]&q=[EMAIL]+graag",
     ],
     [
       "https://x.nl/cb?msg=Bel%20me%20op%20+31%206%2012345678 q=%3D+31612345678",
       "https://x.nl/cb?msg=Bel%20me%20op%20[PHONE] q=%3D[PHONE]",
+    ],
+    [
+      "next=%2fcb%3fto%3djan%40example.nl%2cpiet%40example.nl",
+      "next=%2fcb%3fto%3d[EMAIL]%2c[EMAIL]",
     ],
     [
       "%2C-%40_.nl-@x.comx",
@@ -135,7 +139,7 @@ describe("scrubText", () => {
       "msg=Bel+me+op+%2B31612345678&b=Bel+me+op+0031612345678&c=%2B31612345678+%2B31687654321",
       "msg=Bel+me+op+[PHONE]&b=Bel+me+op+[PHONE]&c=[PHONE]+[PHONE]",
     ],
-  ])("masks encoded values after form spaces and earlier %40s: %s", (text, want) => {
+  ])("masks encoded values around form spaces and earlier %40s: %s", (text, want) => {
     expect(scrubText(text).text).toBe(want);
   });
 

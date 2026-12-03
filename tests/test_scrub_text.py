@@ -56,6 +56,10 @@ class TestEmail:
         assert result["counts"]["email"] == 3
         assert "example" not in result["text"]
 
+    def test_lowercase_escapes_end_the_local_part(self) -> None:
+        result = scrub_text("next=%2fcb%3fto%3djan%40example.nl%2cpiet%40example.nl")
+        assert result["text"] == "next=%2fcb%3fto%3d[EMAIL]%2c[EMAIL]"
+
     def test_encoded_handle_after_address_keeps_whole_tld(self) -> None:
         result = scrub_text("msg=mail%20jan%40example.com%20or%20%40jan_dev")
         assert result["text"] == "msg=mail%20[EMAIL]%20or%20%40jan_dev"
@@ -74,9 +78,9 @@ class TestEmail:
         assert result["text"] == "from [EMAIL] and to=Bel%20[EMAIL]"
         assert result["counts"]["email"] == 2
 
-    def test_form_encoded_space_ends_encoded_local_part(self) -> None:
-        result = scrub_text("q=Neem+contact+op+met+jan%40example.nl+graag")
-        assert result["text"] == "q=Neem+contact+op+met+[EMAIL]+graag"
+    def test_plus_stays_in_encoded_local_part(self) -> None:
+        result = scrub_text("email=john.smith+newsletter%40gmail.com&q=Mail+jan%40example.nl+graag")
+        assert result["text"] == "email=[EMAIL]&q=[EMAIL]+graag"
 
     def test_plus_stays_in_local_part_before_plain_at(self) -> None:
         assert scrub_text("mail jan+tag@example.nl")["text"] == "mail [EMAIL]"

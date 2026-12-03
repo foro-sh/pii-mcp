@@ -392,9 +392,7 @@ def _email_should_peel(text: str, start: int, end: int) -> bool:
 
 
 _EMAIL_AT_RE = re.compile(_EMAIL_AT)
-_EMAIL_STOP_ESCAPES = r"%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])"
-_EMAIL_STOP_ESCAPE_RE = re.compile(_EMAIL_STOP_ESCAPES)
-_EMAIL_FORM_STOP_RE = re.compile(rf"{_EMAIL_STOP_ESCAPES}|\+")
+_EMAIL_STOP_ESCAPE_RE = re.compile(r"%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])")
 
 
 def _email_local_start(text: str, start: int, at: int) -> int:
@@ -403,13 +401,13 @@ def _email_local_start(text: str, start: int, at: int) -> int:
     ``text[start:at]``, which no unquoted local part contains. ``%`` is a
     local-part character, so without this an encoded address would take the
     encoded words and URL before it (``Bel%20me%20op%20jan%40…``,
-    ``%2Fcb%3Fq%3Djan%40…``). Before a ``%40`` a literal ``+`` is a
-    form-encoded space (an encoder that writes ``%40`` writes ``+`` as
-    ``%2B``), so it ends the local part too (``Mail+jan%40…``)."""
-    stops = _EMAIL_FORM_STOP_RE if text.startswith("%", at) else _EMAIL_STOP_ESCAPE_RE
+    ``%2Fcb%3Fq%3Djan%40…``). A literal ``+`` stays in the local part even
+    where it is a form-encoded space (``q=Mail+jan%40…`` is one hit): a
+    hand-built URL that encodes only the ``@`` keeps a plus address's ``+``
+    (``john+news%40…``), and cutting there would leak ``john``."""
     last = start
-    for stop in stops.finditer(text, start, at):
-        last = stop.end()
+    for escape in _EMAIL_STOP_ESCAPE_RE.finditer(text, start, at):
+        last = escape.end()
     return last
 
 
@@ -1366,9 +1364,9 @@ def _phone_international_end(text: str, start: int, _end: int) -> int:
     ``%20``, ``%28``, ``%29`` for a space and the trunk parentheses. A
     ``+``, ``%2B`` or ``00`` prefix may follow another escape (``%3D%2B31…``,
     ``%20+31…`` as WHATWG URLs and ``encodeURI`` write it), and an encoded
-    prefix may follow a form-encoded space (``op+%2B31…``). Form encoding writes a space as
-    ``+``, which separates groups after a ``%2B`` or ``00`` prefix, not after
-    a literal ``+``.
+    prefix may follow a form-encoded space (``op+%2B31…``). Form encoding
+    writes a space as ``+``, which separates groups after a ``%2B`` or ``00``
+    prefix, not after a literal ``+``.
     """
     end = start
     digits = 0

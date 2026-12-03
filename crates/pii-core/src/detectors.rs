@@ -319,21 +319,14 @@ fn email_non_local_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"[^\p{L}\p{N}_.%+\-]").unwrap())
 }
 
-const EMAIL_STOP_ESCAPES: &str = r"%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])";
-
 /// Python's ``_email_local_start``: past the last encoded delimiter before
-/// the separator at ``at``, and before a ``%40`` also past the last literal
-/// ``+`` (a form-encoded space).
+/// the separator at ``at``. A literal ``+`` stays in the local part.
 fn email_local_start(text: &str, start: usize, at: usize) -> usize {
-    static ESCAPES: OnceLock<Regex> = OnceLock::new();
-    static FORM: OnceLock<Regex> = OnceLock::new();
-    let stops = if text[at..].starts_with('%') {
-        FORM.get_or_init(|| Regex::new(&format!(r"{EMAIL_STOP_ESCAPES}|\+")).unwrap())
-    } else {
-        ESCAPES.get_or_init(|| Regex::new(EMAIL_STOP_ESCAPES).unwrap())
-    };
-    stops
-        .find_iter(&text[start..at])
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])").unwrap()
+    })
+    .find_iter(&text[start..at])
         .last()
         .map_or(start, |m| start + m.end())
 }
@@ -1796,10 +1789,10 @@ fn is_decimal(c: char) -> bool {
 /// could be a subscriber part, so the whole run is masked.
 ///
 /// In a URL the number arrives percent-encoded: ``%2B`` for the ``+``, and
-/// ``%20``, ``%28``, ``%29`` for a space and the trunk parentheses. A ``%2B``
-/// or ``00`` prefix may follow another escape (``%3D%2B31…``). Form encoding
-/// writes a space as ``+``, which separates groups after a ``%2B`` or ``00``
-/// prefix, not after a literal ``+``.
+/// ``%20``, ``%28``, ``%29`` for a space and the trunk parentheses; where a
+/// prefix may start is ``follows_url_delimiter``. Form encoding writes a space
+/// as ``+``, which separates groups after a ``%2B`` or ``00`` prefix, not
+/// after a literal ``+``.
 fn phone_international_end(text: &str, start: usize) -> usize {
     let rest = &text[start..];
     let plus_separates =

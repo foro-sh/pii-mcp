@@ -435,25 +435,23 @@ function emailShouldPeel(text: string, start: number, end: number): boolean {
 const EMAIL_DOMAIN_RUN_RE = /[\p{L}\p{N}.\-]*/uy;
 
 const EMAIL_AT_RE = new RegExp(EMAIL_AT, "g");
-const EMAIL_STOP_ESCAPES = "%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])";
-const EMAIL_STOP_ESCAPE_RE = new RegExp(EMAIL_STOP_ESCAPES, "g");
-const EMAIL_FORM_STOP_RE = new RegExp(`${EMAIL_STOP_ESCAPES}|\\+`, "g");
+const EMAIL_STOP_ESCAPE_RE = /%(?:0[9AaDd]|2[023689CcFf]|3[A-Fa-f]|40|5[B-Db-d])/g;
 
 /**
  * Start of the local part before the separator at ``at``: past the last
  * encoded delimiter (``%20``, ``%2C``, ``%3D``, ``%40``, …) in
  * ``text.slice(start, at)``, which no unquoted local part contains. ``%`` is a
  * local-part character, so without this an encoded address would take the
- * encoded words and URL before it (``Bel%20me%20op%20jan%40…``). Before a
- * ``%40`` a literal ``+`` is a form-encoded space (an encoder that writes
- * ``%40`` writes ``+`` as ``%2B``), so it ends the local part too
- * (``Mail+jan%40…``).
+ * encoded words and URL before it (``Bel%20me%20op%20jan%40…``). A literal
+ * ``+`` stays in the local part even where it is a form-encoded space
+ * (``q=Mail+jan%40…`` is one hit): a hand-built URL that encodes only the
+ * ``@`` keeps a plus address's ``+`` (``john+news%40…``), and cutting there
+ * would leak ``john``.
  */
 function emailLocalStart(text: string, start: number, at: number): number {
-  const stops = text.startsWith("%", at) ? EMAIL_FORM_STOP_RE : EMAIL_STOP_ESCAPE_RE;
   let last = start;
-  for (const stop of text.slice(start, at).matchAll(stops)) {
-    last = start + stop.index! + stop[0].length;
+  for (const escape of text.slice(start, at).matchAll(EMAIL_STOP_ESCAPE_RE)) {
+    last = start + escape.index! + escape[0].length;
   }
   return last;
 }
@@ -1479,9 +1477,9 @@ function isAsciiDigit(ch: string | undefined): boolean {
  * ``%20``, ``%28``, ``%29`` for a space and the trunk parentheses. A ``%2B``
  * or ``00`` prefix, or a literal ``+``, may follow another escape
  * (``%3D%2B31…``, ``%20+31…`` as WHATWG URLs and ``encodeURI`` write it), and
- * an encoded prefix may follow a form-encoded space (``op+%2B31…``). Form encoding writes a space as ``+``,
- * which separates groups after a ``%2B`` or ``00`` prefix, not after a
- * literal ``+``.
+ * an encoded prefix may follow a form-encoded space (``op+%2B31…``). Form
+ * encoding writes a space as ``+``, which separates groups after a ``%2B`` or
+ * ``00`` prefix, not after a literal ``+``.
  */
 function phoneInternationalEnd(text: string, start: number): number {
   const isSep = (k: number) =>
