@@ -1258,12 +1258,13 @@ var DOB_DATE = [
   String.raw`[0-9]{4}${DOB_SEP}[0-9]{1,2}${DOB_SEP}[0-9]{1,2}`,
   String.raw`[0-9]{4}${DOB_SEP}${DOB_MONTH}${DOB_SEP}[0-9]{1,2}`,
   String.raw`[0-9]{1,2}${DOB_SEP}[0-9]{1,2}${DOB_SEP}${DOB_YEAR}`,
-  String.raw`[0-9]{1,2}${DOB_SP}[0-9]{1,2}${DOB_SP}[0-9]{4}`,
+  String.raw`[0-9]{4}${DOB_SP}[0-9]{1,2}${DOB_SP}[0-9]{1,2}`,
+  String.raw`[0-9]{1,2}${DOB_SP}[0-9]{1,2}${DOB_SP}(?:[0-9]{4}|[0-9]{2})`,
   String.raw`[0-9]{1,2}(?:\.|${DOB_ORDINAL})?(?:${DOB_SPACES}(?:${ci("of")}${DOB_SPACES})?|${DOB_SEP})` + String.raw`${DOB_MONTH}(?:,?${DOB_SPACES}|${DOB_SEP})${DOB_YEAR}`,
   String.raw`${DOB_MONTH}${DOB_SPACES}[0-9]{1,2}${DOB_ORDINAL}?,?${DOB_SPACES}${DOB_YEAR}`,
   String.raw`[0-9]{8}`
 ].join("|");
-var DOB_GAP = String.raw`[ \t${GROUP_SPACES}:=|"'${"`"}*<>\\\u2018\u2019\u201c\u201d\u201e\xab\xbb${GROUP_DASHES}\-]{0,24}`;
+var DOB_GAP = String.raw`(?:[ \t${GROUP_SPACES}:=|"'${"`"}*_>\\\u2018\u2019\u201c\u201d\u201e\xab\xbb${GROUP_DASHES}\-]` + String.raw`|<\/?[A-Za-z][A-Za-z0-9]{0,9}>){0,24}`;
 var DOB_WORD_SEP = String.raw`[ _\t${GROUP_SPACES}\-]{0,3}`;
 function dobRe(labels) {
   return new RegExp(`(?:${labels})${DOB_GAP}(${DOB_DATE})`, "gu");
@@ -1272,10 +1273,10 @@ var DOB_EN_RE = dobRe(
   String.raw`${ci("d.o.b")}\.?|${ci("dob")}` + `|${ci("date")}${DOB_WORD_SEP}${ci("of")}${DOB_WORD_SEP}${ci("birth")}|${ci("birth")}${DOB_WORD_SEP}${ci("date")}|${ci("born")}(?:${DOB_SPACES}${ci("on")})?`
 );
 var DOB_NL_RE = dobRe(
-  `${ci("geboren")}(?:${DOB_SPACES}${ci("op")})?|${ci("geboortedatum")}|${ci("geb.")}(?:-?${ci("datum")}|${DOB_SPACES}${ci("op")})?`
+  `${ci("geboren")}(?:${DOB_SPACES}${ci("op")})?|${ci("geboortedatum")}|${ci("geb.")}(?:(?:-|${DOB_SPACES})?${ci("datum")}|${DOB_SPACES}${ci("op")})?`
 );
 var DOB_DE_RE = dobRe(
-  `${ci("geboren")}(?:${DOB_SPACES}${ci("am")})?|${ci("geburtsdatum")}|${ci("geb.")}(?:-?${ci("datum")}|${DOB_SPACES}${ci("am")})?`
+  `${ci("geboren")}(?:${DOB_SPACES}${ci("am")})?|${ci("geburtsdatum")}|${ci("geb.")}(?:(?:-|${DOB_SPACES})?${ci("datum")}|${DOB_SPACES}${ci("am")})?`
 );
 function dobDayMonthOk(first, second) {
   return first >= 1 && first <= 31 && second >= 1 && second <= 31 && Math.min(first, second) <= 12;

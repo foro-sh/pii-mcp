@@ -2272,7 +2272,8 @@ fn dob_re(labels: &str) -> Regex {
         format!(r"[0-9]{{4}}{sep}[0-9]{{1,2}}{sep}[0-9]{{1,2}}"),
         format!(r"[0-9]{{4}}{sep}{month}{sep}[0-9]{{1,2}}"),
         format!(r"[0-9]{{1,2}}{sep}[0-9]{{1,2}}{sep}{year}"),
-        format!(r"[0-9]{{1,2}}{sp}[0-9]{{1,2}}{sp}[0-9]{{4}}"),
+        format!(r"[0-9]{{4}}{sp}[0-9]{{1,2}}{sp}[0-9]{{1,2}}"),
+        format!(r"[0-9]{{1,2}}{sp}[0-9]{{1,2}}{sp}(?:[0-9]{{4}}|[0-9]{{2}})"),
         format!(
             r"[0-9]{{1,2}}(?:\.|{ordinal})?(?:{spaces}(?:{of}{spaces})?|{sep}){month}(?:,?{spaces}|{sep}){year}"
         ),
@@ -2282,7 +2283,7 @@ fn dob_re(labels: &str) -> Regex {
     .join("|");
     let gap_spaces = group_class(&GROUP_SPACES);
     Regex::new(&format!(
-        r#"(?:{labels})[ \t{gap_spaces}:=|"'`*<>\\\x{{2018}}\x{{2019}}\x{{201c}}\x{{201d}}\x{{201e}}\x{{ab}}\x{{bb}}{dashes}-]{{0,24}}({date})"#
+        r#"(?:{labels})(?:[ \t{gap_spaces}:=|"'`*_>\\\x{{2018}}\x{{2019}}\x{{201c}}\x{{201d}}\x{{201e}}\x{{ab}}\x{{bb}}{dashes}-]|</?[A-Za-z][A-Za-z0-9]{{0,9}}>){{0,24}}({date})"#
     ))
     .unwrap()
 }
@@ -2312,7 +2313,7 @@ fn dob_nl_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         dob_re(&format!(
-            r"{}(?:{spaces}{})?|{}|{}(?:-?{}|{spaces}{})?",
+            r"{}(?:{spaces}{})?|{}|{}(?:(?:-|{spaces})?{}|{spaces}{})?",
             ci("geboren"),
             ci("op"),
             ci("geboortedatum"),
@@ -2328,7 +2329,7 @@ fn dob_de_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         dob_re(&format!(
-            r"{}(?:{spaces}{})?|{}|{}(?:-?{}|{spaces}{})?",
+            r"{}(?:{spaces}{})?|{}|{}(?:(?:-|{spaces})?{}|{spaces}{})?",
             ci("geboren"),
             ci("am"),
             ci("geburtsdatum"),
