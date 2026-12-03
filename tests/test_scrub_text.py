@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from pii_mcp import PiiScrubError, scrub_text
+from pii_mcp import PiiScrubError, scrub_payload, scrub_text
 
 
 class TestEmail:
@@ -1181,8 +1181,36 @@ class TestDob:
         assert scrub_text(text, languages=["en"])["text"] == text
 
     def test_compact_date_must_be_a_valid_date(self) -> None:
-        for text in ["dob 12345678", "dob 19901323", "DOB 14-07-1988-5"]:
+        for text in ["dob 12345678", "dob 19901323"]:
             assert scrub_text(text, languages=["en"])["counts"]["dob"] == 0, text
+
+    def test_date_followed_by_more_digits_is_left(self) -> None:
+        for text in ["DOB 14-07-1988-5", "DOB 14-07-19885", "DOB 14-07-1988\u20135"]:
+            assert scrub_text(text, languages=["en"])["counts"]["dob"] == 0, text
+
+    def test_markup_and_quotes_between_label_and_date(self) -> None:
+        cases = [
+            ("**Date of Birth:** 23 April 1990", "**Date of Birth:** [DOB]"),
+            ("- **DOB**: 1990-04-23", "- **DOB**: [DOB]"),
+            ("dob: \u201c1990-04-23\u201d", "dob: \u201c[DOB]\u201d"),
+            ("DOB: `1990-04-23`", "DOB: `[DOB]`"),
+            ("<dob>1990-04-23</dob>", "<dob>[DOB]</dob>"),
+            ('{\\"dob\\":\\"1990-04-23\\"}', '{\\"dob\\":\\"[DOB]\\"}'),
+        ]
+        for text, want in cases:
+            assert scrub_text(text, languages=["en"])["text"] == want, text
+
+    def test_abbreviated_label_with_preposition_and_quoted_short_year(self) -> None:
+        assert scrub_text("geb. am 23.04.1990", languages=["de"])["text"] == "geb. am [DOB]"
+        assert scrub_text("geb. op 14-07-1988", languages=["nl"])["text"] == "geb. op [DOB]"
+        assert scrub_text("geb. 14-7-'88, DOB 4/23/'90", languages=["nl", "en"])["counts"]["dob"] == 2
+
+    def test_json_key_is_not_a_label(self) -> None:
+        payload = {"dob": "1990-04-23", "note": "DOB: 1990-04-23"}
+        assert scrub_payload(payload, languages=["en"])["payload"] == {
+            "dob": "1990-04-23",
+            "note": "DOB: [DOB]",
+        }
 
     def test_dotless_and_dotted_i_do_not_match_i(self) -> None:
         text = "Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990"
