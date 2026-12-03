@@ -50,6 +50,11 @@ const FIXTURES = [
   "Kerkstraat 12",
   "221B Baker Street",
   "Hauptstraße 5a",
+  // dates of birth
+  "DOB: 1990-04-23",
+  "geboren op 14 juli 1988",
+  "Geburtsdatum: 23.04.1990",
+  "born on April 23, 1990",
   // clean / near-misses
   "hello world",
   "REF-4111-1111-1111-1111",
