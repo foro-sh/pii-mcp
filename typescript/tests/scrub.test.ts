@@ -114,6 +114,11 @@ describe("scrubText", () => {
     ["DOB 1990-Apr-23 DOB 19900423 geb. 23. 04. 1990", ["en", "de"], "DOB [DOB] DOB [DOB] geb. [DOB]"],
     ["DOB 23\u201304\u20131990 DOB\u202f14\u00a0Jul\u20091988", ["en"], "DOB [DOB] DOB\u202f[DOB]"],
     ["dob 12345678 dob 19901323", ["en"], "dob 12345678 dob 19901323"],
+    ["_DOB_: 1990-04-23 __Date of birth:__ 23 April 1990", ["en"], "_DOB_: [DOB] __Date of birth:__ [DOB]"],
+    ["<b>DOB:</b> 1990-04-23 <td>DOB</td><td>23/04/1990</td>", ["en"], "<b>DOB:</b> [DOB] <td>DOB</td><td>[DOB]</td>"],
+    ["<dt>Date of birth</dt><dd>1990-04-23</dd>", ["en"], "<dt>Date of birth</dt><dd>[DOB]</dd>"],
+    ["Patient: Max Müller, Geb. Datum: 14.07.1988", ["de"], "Patient: Max Müller, Geb. Datum: [DOB]"],
+    ["DOB 14 07 88 DOB 1990 04 23", ["en"], "DOB [DOB] DOB [DOB]"],
     ["DOB 14-07-1988-5 DOB 14-07-19885", ["en"], "DOB 14-07-1988-5 DOB 14-07-19885"],
     ["**Date of Birth:** 23 April 1990 - **DOB**: `1990-04-23`", ["en"], "**Date of Birth:** [DOB] - **DOB**: `[DOB]`"],
     ["<dob>1990-04-23</dob> dob: \u201c1990-04-23\u201d", ["en"], "<dob>[DOB]</dob> dob: \u201c[DOB]\u201d"],
@@ -123,6 +128,13 @@ describe("scrubText", () => {
     ["Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990", ["en"], "Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990"],
   ] as [string, string[], string][])("labelled date of birth: %s", (text, languages, want) => {
     expect(scrubText(text, { languages }).text).toBe(want);
+  });
+
+  it("does not take a payload key as a birth label", () => {
+    expect(scrubPayload({ dob: "1990-04-23", note: "DOB: 1990-04-23" }).payload).toEqual({
+      dob: "1990-04-23",
+      note: "DOB: [DOB]",
+    });
   });
 
   it("allows at most 24 characters between label and date", () => {

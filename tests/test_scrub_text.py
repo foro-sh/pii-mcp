@@ -1205,6 +1205,17 @@ class TestDob:
         assert scrub_text("geb. op 14-07-1988", languages=["nl"])["text"] == "geb. op [DOB]"
         assert scrub_text("geb. 14-7-'88, DOB 4/23/'90", languages=["nl", "en"])["counts"]["dob"] == 2
 
+    def test_markdown_emphasis_and_html_tags_between_label_and_date(self) -> None:
+        cases = [
+            ("_DOB_: 1990-04-23 __Date of birth:__ 23 April 1990", ["en"], "_DOB_: [DOB] __Date of birth:__ [DOB]"),
+            ("<b>DOB:</b> 1990-04-23 <td>DOB</td><td>23/04/1990</td>", ["en"], "<b>DOB:</b> [DOB] <td>DOB</td><td>[DOB]</td>"),
+            ("<dt>Date of birth</dt><dd>1990-04-23</dd>", ["en"], "<dt>Date of birth</dt><dd>[DOB]</dd>"),
+            ("Patient: Max Müller, Geb. Datum: 14.07.1988", ["de"], "Patient: Max Müller, Geb. Datum: [DOB]"),
+            ("DOB 14 07 88 DOB 1990 04 23", ["en"], "DOB [DOB] DOB [DOB]"),
+        ]
+        for text, languages, want in cases:
+            assert scrub_text(text, languages=languages)["text"] == want, text
+
     def test_json_key_is_not_a_label(self) -> None:
         payload = {"dob": "1990-04-23", "note": "DOB: 1990-04-23"}
         assert scrub_payload(payload, languages=["en"])["payload"] == {

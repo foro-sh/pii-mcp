@@ -792,6 +792,11 @@ mod tests {
             ("DOB 1990-Apr-23 DOB 19900423 geb. 23. 04. 1990", &["en", "de"][..], "DOB [DOB] DOB [DOB] geb. [DOB]"),
             ("DOB 23\u{2013}04\u{2013}1990 DOB\u{202f}14\u{a0}Jul\u{2009}1988", &["en"][..], "DOB [DOB] DOB\u{202f}[DOB]"),
             ("dob 12345678 dob 19901323", &["en"][..], "dob 12345678 dob 19901323"),
+            ("_DOB_: 1990-04-23 __Date of birth:__ 23 April 1990", &["en"][..], "_DOB_: [DOB] __Date of birth:__ [DOB]"),
+            ("<b>DOB:</b> 1990-04-23 <td>DOB</td><td>23/04/1990</td>", &["en"][..], "<b>DOB:</b> [DOB] <td>DOB</td><td>[DOB]</td>"),
+            ("<dt>Date of birth</dt><dd>1990-04-23</dd>", &["en"][..], "<dt>Date of birth</dt><dd>[DOB]</dd>"),
+            ("Patient: Max Müller, Geb. Datum: 14.07.1988", &["de"][..], "Patient: Max Müller, Geb. Datum: [DOB]"),
+            ("DOB 14 07 88 DOB 1990 04 23", &["en"][..], "DOB [DOB] DOB [DOB]"),
             ("DOB 14-07-1988-5 DOB 14-07-19885", &["en"][..], "DOB 14-07-1988-5 DOB 14-07-19885"),
             ("**Date of Birth:** 23 April 1990 - **DOB**: `1990-04-23`", &["en"][..], "**Date of Birth:** [DOB] - **DOB**: `[DOB]`"),
             ("<dob>1990-04-23</dob> dob: \u{201c}1990-04-23\u{201d}", &["en"][..], "<dob>[DOB]</dob> dob: \u{201c}[DOB]\u{201d}"),
@@ -1329,6 +1334,17 @@ mod tests {
         assert_eq!(r.counts["credit_card"], 1);
         assert_eq!(r.counts["phone"], 1);
         assert_eq!(r.counts["iban"], 0);
+    }
+
+    #[cfg(feature = "payload")]
+    #[test]
+    fn payload_key_is_not_a_birth_label() {
+        let payload = serde_json::json!({"dob": "1990-04-23", "note": "DOB: 1990-04-23"});
+        let r = scrub_payload(payload, None).unwrap();
+        assert_eq!(
+            r.payload,
+            serde_json::json!({"dob": "1990-04-23", "note": "DOB: [DOB]"})
+        );
     }
 
     #[cfg(feature = "payload")]
