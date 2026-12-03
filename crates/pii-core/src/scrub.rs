@@ -898,6 +898,15 @@ mod tests {
     }
 
     #[test]
+    fn masks_nl_phone_spaced_dash() {
+        let langs = vec!["nl".to_string()];
+        for value in ["06 - 12 34 56 78", "020 - 123 45 67", "0513 \u{2013} 123 456"] {
+            let r = scrub_text(&format!("bel {value} graag"), Some(&langs), true).unwrap();
+            assert_eq!(r.text, "bel [PHONE] graag", "{value}");
+        }
+    }
+
+    #[test]
     fn language_gate_bsn() {
         let langs = vec!["en".to_string()];
         let r = scrub_text("BSN 100000009 on file", Some(&langs), true).unwrap();

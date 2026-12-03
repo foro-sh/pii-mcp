@@ -659,6 +659,11 @@ class TestTaxId:
 
 
 class TestPhone:
+    def test_nl_spaced_dash_after_area_code(self) -> None:
+        for value in ["06 - 12 34 56 78", "020 - 123 45 67", "0513 \u2013 123 456"]:
+            result = scrub_text(f"bel {value} graag", languages=["nl"])
+            assert result["text"] == "bel [PHONE] graag", value
+
     def test_masks_e164(self) -> None:
         result = scrub_text("call +31 6 12345678 today")
         assert result["text"] == "call [PHONE] today"

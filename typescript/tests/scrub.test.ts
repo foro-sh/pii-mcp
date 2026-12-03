@@ -211,6 +211,12 @@ describe("scrubText", () => {
     expect(scrubText("ref 1234.56.789", { languages: ["nl"] }).counts.bsn).toBe(0);
   });
 
+  it("masks an NL phone with a spaced dash after the area code", () => {
+    for (const value of ["06 - 12 34 56 78", "020 - 123 45 67", "0513 \u2013 123 456"]) {
+      expect(scrubText(`bel ${value} graag`, { languages: ["nl"] }).text).toBe("bel [PHONE] graag");
+    }
+  });
+
   it("skips BSN without nl", () => {
     const result = scrubText("BSN 100000009 on file", { languages: ["en"] });
     expect(result.text).toBe("BSN 100000009 on file");

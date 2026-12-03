@@ -1755,7 +1755,12 @@ fn phone_nl_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         let phone_sep_extra = phone_sep_extra();
-        Regex::new(&format!(r"\(?0\d\)?(?:[ .\-/(){phone_sep_extra}]?\d){{8}}")).unwrap()
+        let dashes = group_class(&GROUP_DASHES);
+        // ``06 - 12 34 56 78``: the spaced dash Dutch writing puts after the area code.
+        Regex::new(&format!(
+            r"\(?0\d\)?(?:(?:[ .\-/(){phone_sep_extra}]| [\-{dashes}] )?\d){{8}}"
+        ))
+        .unwrap()
     })
 }
 

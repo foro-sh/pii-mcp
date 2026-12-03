@@ -381,6 +381,8 @@ def phone_nl(r: R) -> str:
             f"+31 (0)6 {mobile[1:]}",
             f"020 {_digits(r, 3)} {_digits(r, 4)}",
             f"010-{_digits(r, 7)}",
+            f"06 - {mobile[1:3]} {mobile[3:5]} {mobile[5:7]} {mobile[7:]}",
+            f"020 - {_digits(r, 3)} {_digits(r, 2)} {_digits(r, 2)}",
         ]
     )
 
