@@ -38,9 +38,9 @@
 //! document type, optional MRZ check digit (weights 7-3-1, `A`=10 .. `Z`=35,
 //! mod 10) validated when present. See `checksum::de_passport_valid`. A hit
 //! next to `-` or before `=` is left alone, same guard as NINO.
-//! Date of birth (`dob`, per pack): a date right after a birth label on the
-//! same line; only the date is masked. Labels and date shapes match the
-//! Python module docstring.
+//! Date of birth (`date_of_birth`, per pack): a date right after a birth
+//! label on the same line; only the date is masked. Labels and date shapes
+//! match the Python module docstring.
 //! Secrets (`secret`, universal, runs first): vendor-prefixed keys and JWTs
 //! bounded by non-`[A-Za-z0-9_-]`, plus the credential after `Bearer` when it
 //! is 16+ chars with a digit or a non-initial uppercase letter.
@@ -74,7 +74,7 @@ pub enum PiiCategory {
     Person,
     Address,
     LicensePlate,
-    Dob,
+    DateOfBirth,
     Secret,
 }
 
@@ -98,7 +98,7 @@ impl PiiCategory {
             Self::Person => "person",
             Self::Address => "address",
             Self::LicensePlate => "license_plate",
-            Self::Dob => "dob",
+            Self::DateOfBirth => "date_of_birth",
             Self::Secret => "secret",
         }
     }
@@ -2401,7 +2401,7 @@ fn scrub_dob(text: &str, pattern: &Regex) -> (Option<String>, u32) {
         }
         let buf = out.get_or_insert_with(|| String::with_capacity(text.len()));
         buf.push_str(&text[last..date.start()]);
-        let (rep, masked) = emit("[DOB]", date.as_str());
+        let (rep, masked) = emit("[DATE_OF_BIRTH]", date.as_str());
         buf.push_str(&rep);
         last = date.end();
         pos = date.end();
@@ -2615,7 +2615,7 @@ fn build_detectors(mask: u8) -> Vec<Detector> {
     ] {
         if on {
             pack.push(Detector {
-                category: PiiCategory::Dob,
+                category: PiiCategory::DateOfBirth,
                 scrub,
             });
         }

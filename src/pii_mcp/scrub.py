@@ -98,7 +98,7 @@ PiiType = Literal[
     "person",
     "address",
     "license_plate",
-    "dob",
+    "date_of_birth",
     "secret",
 ]
 
@@ -120,7 +120,7 @@ PII_TYPES: tuple[PiiType, ...] = (
     "person",
     "address",
     "license_plate",
-    "dob",
+    "date_of_birth",
     "secret",
 )
 

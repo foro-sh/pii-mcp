@@ -135,16 +135,17 @@
  *   with another separator in the remaining gap (``85.07.30.033 28``,
  *   ``85 07.30.033.28``) are an IPv4 shape, which the universal IP detector
  *   masks first.
- * - Date of birth (``dob``): a date right after a birth label on the same
- *   line (``en`` DOB / D.O.B. / date of birth / birth date / born (on); ``nl``
- *   geboren (op) / geboortedatum / geb. (op) / geb.datum; ``de`` geboren
- *   (am) / Geburtsdatum / geb. (am) / Geb.-Datum / Geb. Datum; any case,
- *   English words joined by up to three spaces, ``_`` or ``-``, or nothing).
- *   Numeric ``Y-M-D`` / ``D-M-Y`` / ``M-D-Y`` (also spaced, or eight bare
- *   digits) or a month name with a day and year; markup and short tags may
- *   sit between label and date. Only the date is masked. A date followed by
- *   more digits is left alone. A payload key is not a label: ``scrubPayload``
- *   scrubs each value on its own. Same rules as the Python module docstring.
+ * - Date of birth (``date_of_birth``): a date right after a birth label on
+ *   the same line (``en`` DOB / D.O.B. / date of birth / birth date / born
+ *   (on); ``nl`` geboren (op) / geboortedatum / geb. (op) / geb.datum;
+ *   ``de`` geboren (am) / Geburtsdatum / geb. (am) / Geb.-Datum / Geb.
+ *   Datum; any case, English words joined by up to three spaces, ``_`` or
+ *   ``-``, or nothing). Numeric ``Y-M-D`` / ``D-M-Y`` / ``M-D-Y`` (also
+ *   spaced, or eight bare digits) or a month name with a day and year;
+ *   markup and short tags may sit between label and
+ *   date. Only the date is masked. A date followed by more digits is left
+ *   alone. A payload key is not a label: ``scrubPayload`` scrubs each value
+ *   on its own. Same rules as the Python module docstring.
  * - Secrets (``secret``, runs first): vendor-prefixed keys and JWTs bounded by
  *   non-``[A-Za-z0-9_-]``, plus the credential after ``Bearer`` (any case)
  *   when it is 16+ chars with a digit or a non-initial uppercase letter.
@@ -174,7 +175,7 @@ export type PiiCategory =
   | "phone"
   | "address"
   | "license_plate"
-  | "dob"
+  | "date_of_birth"
   | "secret";
 
 export interface Detector {
@@ -1789,7 +1790,10 @@ const DOB_GAP =
 const DOB_WORD_SEP = String.raw`[ _\t${GROUP_SPACES}\-]{0,3}`;
 
 function dobRe(labels: string): RegExp {
-  return new RegExp(`(?:${labels})${DOB_GAP}(${DOB_DATE})`, "gu");
+  return new RegExp(
+    `(?:${labels})${DOB_GAP}(${DOB_DATE})`,
+    "gu",
+  );
 }
 
 const DOB_EN_RE = dobRe(
@@ -1852,7 +1856,7 @@ function dobBoundsOk(text: string, start: number, end: number): boolean {
 
 function makeDobDetector(pattern: RegExp): Detector {
   return {
-    type: "dob",
+    type: "date_of_birth",
     scrub(text: string): { text: string; count: number } {
       const re = cloneRegExp(pattern);
       let count = 0;
@@ -1867,7 +1871,7 @@ function makeDobDetector(pattern: RegExp): Detector {
           re.lastIndex = m.index + 1;
           continue;
         }
-        const r = mask("[DOB]", date);
+        const r = mask("[DATE_OF_BIRTH]", date);
         parts.push(text.slice(last, start));
         parts.push(r.text);
         last = end;

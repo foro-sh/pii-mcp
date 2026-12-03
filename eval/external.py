@@ -20,7 +20,7 @@ which this MIT-licensed, commercially used package cannot meet.
 The dataset has no IP, MAC, IBAN or coordinate labels, so recall for those
 categories is not scored here; ``eval/score.py`` covers them. Runs pii-mcp
 labels ``IP``, ``IBAN``, ``BIC``, ``MAC``, ``IMEI``, ``LOCATION`` or
-``LICENSE_PLATE`` get no per-group precision for the same reason. ``DOB``
+``LICENSE_PLATE`` get no per-group precision for the same reason. ``DATE_OF_BIRTH``
 gets none either: the dataset's ``DATE`` spans cover every date, not only
 dates of birth, and no group maps it yet. All of these still count in
 ``no_gold_overlap_rate``.

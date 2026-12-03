@@ -40,7 +40,7 @@ pub const PII_TYPES: &[&str] = &[
     "person",
     "address",
     "license_plate",
-    "dob",
+    "date_of_birth",
     "secret",
 ];
 
@@ -799,17 +799,17 @@ mod tests {
     #[test]
     fn masks_labelled_date_of_birth() {
         let en = scrub_text("Employee: Fatima Bouzid\nDOB: 1990-04-23", None, true).unwrap();
-        assert_eq!(en.text, "Employee: Fatima Bouzid\nDOB: [DOB]");
-        assert_eq!(en.counts["dob"], 1);
+        assert_eq!(en.text, "Employee: Fatima Bouzid\nDOB: [DATE_OF_BIRTH]");
+        assert_eq!(en.counts["date_of_birth"], 1);
         let nl = scrub_text(
             "Paspoort NWR5L3J81, geboren 14-07-1988 te Utrecht",
             Some(&["nl".to_string()]),
             true,
         )
         .unwrap();
-        assert_eq!(nl.text, "Paspoort [PASSPORT], geboren [DOB] te Utrecht");
+        assert_eq!(nl.text, "Paspoort [PASSPORT], geboren [DATE_OF_BIRTH] te Utrecht");
         let de = scrub_text("geboren am 23. März 1990", Some(&["de".to_string()]), true).unwrap();
-        assert_eq!(de.text, "geboren am [DOB]");
+        assert_eq!(de.text, "geboren am [DATE_OF_BIRTH]");
         for text in [
             "invoice date 14-07-1988",
             "reborn 14-07-1988",
@@ -826,24 +826,24 @@ mod tests {
     fn labelled_date_of_birth_forms() {
         for (text, langs, want) in [
             ("geboren 85.07.30 033.28", &["nl"][..], "geboren [BSN]"),
-            ("DOB 13-13-1999 DOB 12-12-1999", &["en"][..], "DOB 13-13-1999 DOB [DOB]"),
-            ("Date Of  Birth: 14/07/1988", &["en"][..], "Date Of  Birth: [DOB]"),
-            ("Geb.-Datum: 14.07.1988 geb.datum 14-07-1988", &["nl", "de"][..], "Geb.-Datum: [DOB] geb.datum [DOB]"),
-            ("DOB 23-Apr-90 born May 5 '88 DOB 23 04 1990", &["en"][..], "DOB [DOB] born [DOB] DOB [DOB]"),
-            ("DOB 1990-Apr-23 DOB 19900423 geb. 23. 04. 1990", &["en", "de"][..], "DOB [DOB] DOB [DOB] geb. [DOB]"),
-            ("DOB 23\u{2013}04\u{2013}1990 DOB\u{202f}14\u{a0}Jul\u{2009}1988", &["en"][..], "DOB [DOB] DOB\u{202f}[DOB]"),
+            ("DOB 13-13-1999 DOB 12-12-1999", &["en"][..], "DOB 13-13-1999 DOB [DATE_OF_BIRTH]"),
+            ("Date Of  Birth: 14/07/1988", &["en"][..], "Date Of  Birth: [DATE_OF_BIRTH]"),
+            ("Geb.-Datum: 14.07.1988 geb.datum 14-07-1988", &["nl", "de"][..], "Geb.-Datum: [DATE_OF_BIRTH] geb.datum [DATE_OF_BIRTH]"),
+            ("DOB 23-Apr-90 born May 5 '88 DOB 23 04 1990", &["en"][..], "DOB [DATE_OF_BIRTH] born [DATE_OF_BIRTH] DOB [DATE_OF_BIRTH]"),
+            ("DOB 1990-Apr-23 DOB 19900423 geb. 23. 04. 1990", &["en", "de"][..], "DOB [DATE_OF_BIRTH] DOB [DATE_OF_BIRTH] geb. [DATE_OF_BIRTH]"),
+            ("DOB 23\u{2013}04\u{2013}1990 DOB\u{202f}14\u{a0}Jul\u{2009}1988", &["en"][..], "DOB [DATE_OF_BIRTH] DOB\u{202f}[DATE_OF_BIRTH]"),
             ("dob 12345678 dob 19901323", &["en"][..], "dob 12345678 dob 19901323"),
-            ("_DOB_: 1990-04-23 __Date of birth:__ 23 April 1990", &["en"][..], "_DOB_: [DOB] __Date of birth:__ [DOB]"),
-            ("<b>DOB:</b> 1990-04-23 <td>DOB</td><td>23/04/1990</td>", &["en"][..], "<b>DOB:</b> [DOB] <td>DOB</td><td>[DOB]</td>"),
-            ("<dt>Date of birth</dt><dd>1990-04-23</dd>", &["en"][..], "<dt>Date of birth</dt><dd>[DOB]</dd>"),
-            ("Patient: Max Müller, Geb. Datum: 14.07.1988", &["de"][..], "Patient: Max Müller, Geb. Datum: [DOB]"),
-            ("DOB 14 07 88 DOB 1990 04 23", &["en"][..], "DOB [DOB] DOB [DOB]"),
+            ("_DOB_: 1990-04-23 __Date of birth:__ 23 April 1990", &["en"][..], "_DOB_: [DATE_OF_BIRTH] __Date of birth:__ [DATE_OF_BIRTH]"),
+            ("<b>DOB:</b> 1990-04-23 <td>DOB</td><td>23/04/1990</td>", &["en"][..], "<b>DOB:</b> [DATE_OF_BIRTH] <td>DOB</td><td>[DATE_OF_BIRTH]</td>"),
+            ("<dt>Date of birth</dt><dd>1990-04-23</dd>", &["en"][..], "<dt>Date of birth</dt><dd>[DATE_OF_BIRTH]</dd>"),
+            ("Patient: Max Müller, Geb. Datum: 14.07.1988", &["de"][..], "Patient: Max Müller, Geb. Datum: [DATE_OF_BIRTH]"),
+            ("DOB 14 07 88 DOB 1990 04 23", &["en"][..], "DOB [DATE_OF_BIRTH] DOB [DATE_OF_BIRTH]"),
             ("DOB 14-07-1988-5 DOB 14-07-19885", &["en"][..], "DOB 14-07-1988-5 DOB 14-07-19885"),
-            ("**Date of Birth:** 23 April 1990 - **DOB**: `1990-04-23`", &["en"][..], "**Date of Birth:** [DOB] - **DOB**: `[DOB]`"),
-            ("<dob>1990-04-23</dob> dob: \u{201c}1990-04-23\u{201d}", &["en"][..], "<dob>[DOB]</dob> dob: \u{201c}[DOB]\u{201d}"),
-            ("{\\\"dob\\\":\\\"1990-04-23\\\"}", &["en"][..], "{\\\"dob\\\":\\\"[DOB]\\\"}"),
-            ("geb. am 23.04.1990 geb. op 14-07-1988", &["nl", "de"][..], "geb. am [DOB] geb. op [DOB]"),
-            ("geb. 14-7-'88, DOB 4/23/'90", &["nl", "en"][..], "geb. [DOB], DOB [DOB]"),
+            ("**Date of Birth:** 23 April 1990 - **DOB**: `1990-04-23`", &["en"][..], "**Date of Birth:** [DATE_OF_BIRTH] - **DOB**: `[DATE_OF_BIRTH]`"),
+            ("<dob>1990-04-23</dob> dob: \u{201c}1990-04-23\u{201d}", &["en"][..], "<dob>[DATE_OF_BIRTH]</dob> dob: \u{201c}[DATE_OF_BIRTH]\u{201d}"),
+            ("{\\\"dob\\\":\\\"1990-04-23\\\"}", &["en"][..], "{\\\"dob\\\":\\\"[DATE_OF_BIRTH]\\\"}"),
+            ("geb. am 23.04.1990 geb. op 14-07-1988", &["nl", "de"][..], "geb. am [DATE_OF_BIRTH] geb. op [DATE_OF_BIRTH]"),
+            ("geb. 14-7-'88, DOB 4/23/'90", &["nl", "en"][..], "geb. [DATE_OF_BIRTH], DOB [DATE_OF_BIRTH]"),
             ("Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990", &["en"][..], "Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990"),
         ] {
             let langs: Vec<String> = langs.iter().map(|l| l.to_string()).collect();
@@ -851,7 +851,7 @@ mod tests {
         }
         for (gap, masked) in [(24, 1), (25, 0)] {
             let text = format!("DOB{}14-07-1988", " ".repeat(gap));
-            assert_eq!(scrub_text(&text, None, true).unwrap().counts["dob"], masked);
+            assert_eq!(scrub_text(&text, None, true).unwrap().counts["date_of_birth"], masked);
         }
     }
 
@@ -1425,7 +1425,7 @@ mod tests {
         let r = scrub_payload(payload, None).unwrap();
         assert_eq!(
             r.payload,
-            serde_json::json!({"dob": "1990-04-23", "note": "DOB: [DOB]"})
+            serde_json::json!({"dob": "1990-04-23", "note": "DOB: [DATE_OF_BIRTH]"})
         );
     }
 

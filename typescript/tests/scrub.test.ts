@@ -78,16 +78,16 @@ describe("scrubText", () => {
 
   it("masks a labelled date of birth and keeps the label", () => {
     const en = scrubText("Employee: Fatima Bouzid\nDOB: 1990-04-23");
-    expect(en.text).toBe("Employee: Fatima Bouzid\nDOB: [DOB]");
-    expect(en.counts.dob).toBe(1);
+    expect(en.text).toBe("Employee: Fatima Bouzid\nDOB: [DATE_OF_BIRTH]");
+    expect(en.counts.date_of_birth).toBe(1);
     expect(
       scrubText("Paspoort NWR5L3J81, geboren 14-07-1988 te Utrecht", { languages: ["nl"] }).text,
-    ).toBe("Paspoort [PASSPORT], geboren [DOB] te Utrecht");
+    ).toBe("Paspoort [PASSPORT], geboren [DATE_OF_BIRTH] te Utrecht");
     expect(scrubText("geboren am 23. März 1990", { languages: ["de"] }).text).toBe(
-      "geboren am [DOB]",
+      "geboren am [DATE_OF_BIRTH]",
     );
     expect(scrubText('{"date_of_birth": "1990-04-23", "x": "born on April 23, 1990"}').text).toBe(
-      '{"date_of_birth": "[DOB]", "x": "born on [DOB]"}',
+      '{"date_of_birth": "[DATE_OF_BIRTH]", "x": "born on [DATE_OF_BIRTH]"}',
     );
   });
 
@@ -102,29 +102,29 @@ describe("scrubText", () => {
     }
     const nrn = scrubText("geboren 85.07.30-033.28", { languages: ["nl"] });
     expect(nrn.text).toBe("geboren [BSN]");
-    expect(nrn.counts.dob).toBe(0);
+    expect(nrn.counts.date_of_birth).toBe(0);
   });
 
   it.each([
     ["geboren 85.07.30 033.28", ["nl"], "geboren [BSN]"],
-    ["DOB 13-13-1999 DOB 12-12-1999", ["en"], "DOB 13-13-1999 DOB [DOB]"],
-    ["Date Of  Birth: 14/07/1988", ["en"], "Date Of  Birth: [DOB]"],
-    ["Geb.-Datum: 14.07.1988 geb.datum 14-07-1988", ["nl", "de"], "Geb.-Datum: [DOB] geb.datum [DOB]"],
-    ["DOB 23-Apr-90 born May 5 '88 DOB 23 04 1990", ["en"], "DOB [DOB] born [DOB] DOB [DOB]"],
-    ["DOB 1990-Apr-23 DOB 19900423 geb. 23. 04. 1990", ["en", "de"], "DOB [DOB] DOB [DOB] geb. [DOB]"],
-    ["DOB 23\u201304\u20131990 DOB\u202f14\u00a0Jul\u20091988", ["en"], "DOB [DOB] DOB\u202f[DOB]"],
+    ["DOB 13-13-1999 DOB 12-12-1999", ["en"], "DOB 13-13-1999 DOB [DATE_OF_BIRTH]"],
+    ["Date Of  Birth: 14/07/1988", ["en"], "Date Of  Birth: [DATE_OF_BIRTH]"],
+    ["Geb.-Datum: 14.07.1988 geb.datum 14-07-1988", ["nl", "de"], "Geb.-Datum: [DATE_OF_BIRTH] geb.datum [DATE_OF_BIRTH]"],
+    ["DOB 23-Apr-90 born May 5 '88 DOB 23 04 1990", ["en"], "DOB [DATE_OF_BIRTH] born [DATE_OF_BIRTH] DOB [DATE_OF_BIRTH]"],
+    ["DOB 1990-Apr-23 DOB 19900423 geb. 23. 04. 1990", ["en", "de"], "DOB [DATE_OF_BIRTH] DOB [DATE_OF_BIRTH] geb. [DATE_OF_BIRTH]"],
+    ["DOB 23\u201304\u20131990 DOB\u202f14\u00a0Jul\u20091988", ["en"], "DOB [DATE_OF_BIRTH] DOB\u202f[DATE_OF_BIRTH]"],
     ["dob 12345678 dob 19901323", ["en"], "dob 12345678 dob 19901323"],
-    ["_DOB_: 1990-04-23 __Date of birth:__ 23 April 1990", ["en"], "_DOB_: [DOB] __Date of birth:__ [DOB]"],
-    ["<b>DOB:</b> 1990-04-23 <td>DOB</td><td>23/04/1990</td>", ["en"], "<b>DOB:</b> [DOB] <td>DOB</td><td>[DOB]</td>"],
-    ["<dt>Date of birth</dt><dd>1990-04-23</dd>", ["en"], "<dt>Date of birth</dt><dd>[DOB]</dd>"],
-    ["Patient: Max Müller, Geb. Datum: 14.07.1988", ["de"], "Patient: Max Müller, Geb. Datum: [DOB]"],
-    ["DOB 14 07 88 DOB 1990 04 23", ["en"], "DOB [DOB] DOB [DOB]"],
+    ["_DOB_: 1990-04-23 __Date of birth:__ 23 April 1990", ["en"], "_DOB_: [DATE_OF_BIRTH] __Date of birth:__ [DATE_OF_BIRTH]"],
+    ["<b>DOB:</b> 1990-04-23 <td>DOB</td><td>23/04/1990</td>", ["en"], "<b>DOB:</b> [DATE_OF_BIRTH] <td>DOB</td><td>[DATE_OF_BIRTH]</td>"],
+    ["<dt>Date of birth</dt><dd>1990-04-23</dd>", ["en"], "<dt>Date of birth</dt><dd>[DATE_OF_BIRTH]</dd>"],
+    ["Patient: Max Müller, Geb. Datum: 14.07.1988", ["de"], "Patient: Max Müller, Geb. Datum: [DATE_OF_BIRTH]"],
+    ["DOB 14 07 88 DOB 1990 04 23", ["en"], "DOB [DATE_OF_BIRTH] DOB [DATE_OF_BIRTH]"],
     ["DOB 14-07-1988-5 DOB 14-07-19885", ["en"], "DOB 14-07-1988-5 DOB 14-07-19885"],
-    ["**Date of Birth:** 23 April 1990 - **DOB**: `1990-04-23`", ["en"], "**Date of Birth:** [DOB] - **DOB**: `[DOB]`"],
-    ["<dob>1990-04-23</dob> dob: \u201c1990-04-23\u201d", ["en"], "<dob>[DOB]</dob> dob: \u201c[DOB]\u201d"],
-    ["{\\\"dob\\\":\\\"1990-04-23\\\"}", ["en"], "{\\\"dob\\\":\\\"[DOB]\\\"}"],
-    ["geb. am 23.04.1990 geb. op 14-07-1988", ["nl", "de"], "geb. am [DOB] geb. op [DOB]"],
-    ["geb. 14-7-'88, DOB 4/23/'90", ["nl", "en"], "geb. [DOB], DOB [DOB]"],
+    ["**Date of Birth:** 23 April 1990 - **DOB**: `1990-04-23`", ["en"], "**Date of Birth:** [DATE_OF_BIRTH] - **DOB**: `[DATE_OF_BIRTH]`"],
+    ["<dob>1990-04-23</dob> dob: \u201c1990-04-23\u201d", ["en"], "<dob>[DATE_OF_BIRTH]</dob> dob: \u201c[DATE_OF_BIRTH]\u201d"],
+    ["{\\\"dob\\\":\\\"1990-04-23\\\"}", ["en"], "{\\\"dob\\\":\\\"[DATE_OF_BIRTH]\\\"}"],
+    ["geb. am 23.04.1990 geb. op 14-07-1988", ["nl", "de"], "geb. am [DATE_OF_BIRTH] geb. op [DATE_OF_BIRTH]"],
+    ["geb. 14-7-'88, DOB 4/23/'90", ["nl", "en"], "geb. [DATE_OF_BIRTH], DOB [DATE_OF_BIRTH]"],
     ["Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990", ["en"], "Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990"],
   ] as [string, string[], string][])("labelled date of birth: %s", (text, languages, want) => {
     expect(scrubText(text, { languages }).text).toBe(want);
@@ -133,13 +133,13 @@ describe("scrubText", () => {
   it("does not take a payload key as a birth label", () => {
     expect(scrubPayload({ dob: "1990-04-23", note: "DOB: 1990-04-23" }).payload).toEqual({
       dob: "1990-04-23",
-      note: "DOB: [DOB]",
+      note: "DOB: [DATE_OF_BIRTH]",
     });
   });
 
   it("allows at most 24 characters between label and date", () => {
-    expect(scrubText(`DOB${" ".repeat(24)}14-07-1988`).counts.dob).toBe(1);
-    expect(scrubText(`DOB${" ".repeat(25)}14-07-1988`).counts.dob).toBe(0);
+    expect(scrubText(`DOB${" ".repeat(24)}14-07-1988`).counts.date_of_birth).toBe(1);
+    expect(scrubText(`DOB${" ".repeat(25)}14-07-1988`).counts.date_of_birth).toBe(0);
   });
 
   it("masks glued emails as two hits", () => {

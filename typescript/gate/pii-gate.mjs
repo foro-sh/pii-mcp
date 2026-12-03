@@ -26,7 +26,7 @@ var PII_TYPES = [
   "person",
   "address",
   "license_plate",
-  "dob",
+  "date_of_birth",
   "secret"
 ];
 var DEFAULT_LANGUAGES = ["en", "nl"];
@@ -1267,7 +1267,10 @@ var DOB_DATE = [
 var DOB_GAP = String.raw`(?:[ \t${GROUP_SPACES}:=|"'${"`"}*_>\\\u2018\u2019\u201c\u201d\u201e\xab\xbb${GROUP_DASHES}\-]` + String.raw`|<\/?[A-Za-z][A-Za-z0-9]{0,9}>){0,24}`;
 var DOB_WORD_SEP = String.raw`[ _\t${GROUP_SPACES}\-]{0,3}`;
 function dobRe(labels) {
-  return new RegExp(`(?:${labels})${DOB_GAP}(${DOB_DATE})`, "gu");
+  return new RegExp(
+    `(?:${labels})${DOB_GAP}(${DOB_DATE})`,
+    "gu"
+  );
 }
 var DOB_EN_RE = dobRe(
   String.raw`${ci("d.o.b")}\.?|${ci("dob")}` + `|${ci("date")}${DOB_WORD_SEP}${ci("of")}${DOB_WORD_SEP}${ci("birth")}|${ci("birth")}${DOB_WORD_SEP}${ci("date")}|${ci("born")}(?:${DOB_SPACES}${ci("on")})?`
@@ -1312,7 +1315,7 @@ function dobBoundsOk(text, start, end) {
 }
 function makeDobDetector(pattern) {
   return {
-    type: "dob",
+    type: "date_of_birth",
     scrub(text) {
       const re = cloneRegExp(pattern);
       let count = 0;
@@ -1327,7 +1330,7 @@ function makeDobDetector(pattern) {
           re.lastIndex = m.index + 1;
           continue;
         }
-        const r = mask("[DOB]", date);
+        const r = mask("[DATE_OF_BIRTH]", date);
         parts.push(text.slice(last, start));
         parts.push(r.text);
         last = end;

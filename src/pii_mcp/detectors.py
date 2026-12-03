@@ -140,30 +140,29 @@ Patterns:
   with another separator in the remaining gap (``85.07.30.033 28``,
   ``85 07.30.033.28``) are an IPv4 shape, which the universal IP detector
   masks first.
-- Date of birth (``dob``): a date is masked only when a birth label comes
-  right before it on the same line, since a bare date cannot be told from an
-  invoice or order date. Labels per pack, any case: ``en`` ``DOB`` /
-  ``D.O.B.`` / ``date of birth`` / ``birth date`` / ``born (on)``; ``nl``
-  ``geboren (op)`` / ``geboortedatum`` / ``geb. (op)`` / ``geb.datum``;
-  ``de`` ``geboren (am)`` / ``Geburtsdatum`` / ``geb. (am)`` /
-  ``Geb.-Datum`` / ``Geb. Datum``. The English words may be joined by up to
-  three spaces,
-  ``_`` or ``-``, or nothing (``Date Of  Birth``, ``date_of_birth``,
-  ``birthDate``), and an ``_`` may precede the label (``patient_dob``). Up
-  to 24 spaces, tabs, ``:``, ``=``, ``|``, quotes, backticks, ``*``, ``_``,
-  ``>``, backslashes, dashes or short HTML/XML tags (``</b>``, ``<td>``) sit
-  between label and date (Markdown, HTML, escaped JSON). Dates:
-  ``1990-04-23``, ``14-07-1988`` / ``07/14/88`` / ``14-7-'88`` /
-  ``23. 04. 1990`` / ``23 04 1990`` / ``14 07 88`` / ``1990 04 23`` (day
-  and month in either order), ``19900423`` / ``14071988``, and a month name (en/nl/de, full or
-  abbreviated) with a day and year (``23. April 1990``, ``April 23, 1990``,
-  ``23-Apr-90``, ``1990-Apr-23``, ``May 5 '88``). Separators include nbsp,
-  thin spaces and unicode dashes. Only the date is masked; the label stays
-  readable. A date followed by more digits is left to the other detectors,
-  and the BE rijksregisternummer (``85.07.30-033.28``) runs first. In JSON
-  text the key is a label like any other, but ``scrub_payload`` scrubs each
-  value on its own, so ``{"dob": "1990-04-23"}`` as a payload keeps its
-  date.
+- Date of birth (``date_of_birth``): a date is masked only when a birth
+  label comes right before it on the same line, since a bare date cannot be
+  told from an invoice or order date. Labels per pack, any case: ``en``
+  ``DOB`` / ``D.O.B.`` / ``date of birth`` / ``birth date`` / ``born
+  (on)``; ``nl`` ``geboren (op)`` / ``geboortedatum`` / ``geb. (op)`` /
+  ``geb.datum``; ``de`` ``geboren (am)`` / ``Geburtsdatum`` / ``geb. (am)``
+  / ``Geb.-Datum`` / ``Geb. Datum``. The English words may be joined by up
+  to three spaces, ``_`` or ``-``, or nothing (``Date Of  Birth``,
+  ``date_of_birth``, ``birthDate``), and an ``_`` may precede the label
+  (``patient_dob``). Up to 24 spaces, tabs, ``:``, ``=``, ``|``, quotes,
+  backticks, ``*``, ``_``, ``>``, backslashes, dashes or short HTML/XML tags
+  (``</b>``, ``<td>``) sit between label and date (Markdown, HTML, escaped
+  JSON). Dates: ``1990-04-23``, ``14-07-1988`` / ``07/14/88`` /
+  ``14-7-'88`` / ``23. 04. 1990`` / ``23 04 1990`` / ``14 07 88`` / ``1990
+  04 23`` (day and month in either order), ``19900423`` / ``14071988``, and
+  a month name (en/nl/de, full or abbreviated) with a day and year (``23.
+  April 1990``, ``April 23, 1990``, ``23-Apr-90``, ``1990-Apr-23``, ``May 5
+  '88``). Separators include nbsp, thin spaces and unicode dashes. Only the
+  date is masked; the label stays readable. A date followed by more digits
+  is left to the other detectors, and the BE rijksregisternummer
+  (``85.07.30-033.28``) runs first. In JSON text the key is a label like
+  any other, but ``scrub_payload`` scrubs each value on its own, so
+  ``{"dob": "1990-04-23"}`` as a payload keeps its date.
 - Secrets (``secret``): not PII, but the same leak path into logs and model
   context. Vendor-prefixed keys (``sk-``, ``ghp_``/``gho_``/…, ``github_pat_``,
   AWS ``AKIA``/``ASIA``, Slack ``xox?-``, Stripe ``sk_``/``rk_``, Google
@@ -205,7 +204,7 @@ PiiCategory = Literal[
     "phone",
     "address",
     "license_plate",
-    "dob",
+    "date_of_birth",
     "secret",
 ]
 
@@ -1685,7 +1684,9 @@ _DOB_WORD_SEP = rf"[ _\t{_GROUP_SPACES}-]{{0,3}}"
 
 
 def _dob_re(labels: str) -> re.Pattern[str]:
-    return re.compile(rf"(?:{labels}){_DOB_GAP}({_DOB_DATE})")
+    return re.compile(
+        rf"(?:{labels}){_DOB_GAP}({_DOB_DATE})"
+    )
 
 
 DOB_EN_RE = _dob_re(
@@ -1759,7 +1760,7 @@ def _make_dob_detector(pattern: re.Pattern[str]) -> Detector:
             ):
                 pos = match.start() + 1
                 continue
-            replacement, masked = emit("[DOB]", match.group(1))
+            replacement, masked = emit("[DATE_OF_BIRTH]", match.group(1))
             parts.append(text[last:start])
             parts.append(replacement)
             last = pos = end
@@ -1769,7 +1770,7 @@ def _make_dob_detector(pattern: re.Pattern[str]) -> Detector:
         parts.append(text[last:])
         return "".join(parts), count
 
-    return Detector(type="dob", scrub=scrub)
+    return Detector(type="date_of_birth", scrub=scrub)
 
 
 dob_en_detector = _make_dob_detector(DOB_EN_RE)

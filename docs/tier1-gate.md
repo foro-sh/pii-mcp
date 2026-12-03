@@ -75,7 +75,7 @@ There is no `ner` option on the gate surface. Person-name NER stays Tier 2
 | credit card | `[CREDIT_CARD]` |
 | BSN | `[BSN]` |
 | phone | `[PHONE]` |
-| (other packs) | `[BIC]`, `[MAC]`, `[IMEI]`, `[IP]`, `[LOCATION]`, `[SSN]`, `[TAX_ID]`, `[VAT_ID]`, `[PASSPORT]`, `[ADDRESS]`, `[LICENSE_PLATE]`, `[DOB]`, … |
+| (other packs) | `[BIC]`, `[MAC]`, `[IMEI]`, `[IP]`, `[LOCATION]`, `[SSN]`, `[TAX_ID]`, `[VAT_ID]`, `[PASSPORT]`, `[ADDRESS]`, `[LICENSE_PLATE]`, `[DATE_OF_BIRTH]`, … |
 | secret (universal) | `[SECRET]` (after `Bearer`, only the credential) |
 
 Coverage is a **superset** of current foro-pii Tier 1 (email, IBAN, card, BSN,

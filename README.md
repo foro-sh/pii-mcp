@@ -107,7 +107,7 @@ not stack a second in-process NER beside it.
 | Online / device IDs                           | `mac`, `imei`                          | IMEI: grouped forms + Luhn      |
 | Adres                                         | `address`                              | Street + number; NL/UK postcode |
 | Kenteken                                      | `license_plate`                        | nl pack                         |
-| Geboortedatum                                 | `dob`                                  | After a birth label per pack (`de` opt-in); a `scrub_payload` key is not a label; label kept |
+| Geboortedatum                                 | `date_of_birth`                        | After a birth label per pack (`de` opt-in); a `scrub_payload` key is not a label; label kept |
 | Naam                                          | `person`                               | Pattern/key-aware when available (#52); prose NER out of band |
 | Credentials (not PII)                         | `secret`                               | Vendor-prefixed keys, JWTs, `Bearer` credential; all packs |
 | Pasfoto, allergieën, koopgedrag, camera       |                                        | Media / free text               |

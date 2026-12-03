@@ -632,9 +632,9 @@ PII: list[tuple[str, Callable[[R], str], tuple[str, ...]]] = [
     ("address", street_en, ("en",)),
     ("address", street_de, ("de",)),
     ("license_plate", license_plate_nl, ("nl",)),
-    ("dob", dob_en, ("en",)),
-    ("dob", dob_nl, ("nl",)),
-    ("dob", dob_de, ("de",)),
+    ("date_of_birth", dob_en, ("en",)),
+    ("date_of_birth", dob_nl, ("nl",)),
+    ("date_of_birth", dob_de, ("de",)),
     ("secret", secret, ()),
 ]
 
