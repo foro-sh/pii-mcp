@@ -1212,9 +1212,48 @@ class TestDob:
         assert scrub_text("geboren am 14.07.1988", languages=["de"])["counts"]["dob"] == 1
 
     def test_leaves_rijksregisternummer_to_its_detector(self) -> None:
-        result = scrub_text("geboren 85.07.30-033.28", languages=["nl"])
-        assert result["text"] == "geboren [BSN]"
+        result = scrub_text("geboren 85.07.30-033.28 geboren 85.07.30 033.28", languages=["nl"])
+        assert result["text"] == "geboren [BSN] geboren [BSN]"
         assert result["counts"]["dob"] == 0
+
+    def test_masks_more_labels_and_date_forms(self) -> None:
+        cases = [
+            ("Date Of  Birth: 14/07/1988", ["en"]),
+            ("geb.datum 14-07-1988", ["nl"]),
+            ("Geb.-Datum: 14.07.1988", ["de"]),
+            ("DOB: 23-Apr-1990", ["en"]),
+            ("DOB 23-apr-90", ["en"]),
+            ("DOB 1990-Apr-23", ["en"]),
+            ("DOB 19900423", ["en"]),
+            ("geboortedatum 14071988", ["nl"]),
+            ("born May 5 '88", ["en"]),
+            ("DOB 23 04 1990", ["en"]),
+            ("geb. 23. 04. 1990", ["de"]),
+            ("DOB 23\u201304\u20131990", ["en"]),
+            ("DOB\u202f14\u00a0Jul\u20091988", ["en"]),
+            ("GEBOREN OP 1 MÄRZ 1990", ["nl", "de"]),
+        ]
+        for text, languages in cases:
+            result = scrub_text(text, languages=languages)
+            assert result["counts"]["dob"] == 1, text
+            assert not any(ch.isdigit() for ch in result["text"]), (text, result["text"])
+
+    def test_rejected_date_does_not_hide_the_next(self) -> None:
+        result = scrub_text("DOB 13-13-1999 DOB 12-12-1999", languages=["en"])
+        assert result["text"] == "DOB 13-13-1999 DOB [DOB]"
+
+    def test_gap_between_label_and_date_is_at_most_24(self) -> None:
+        assert scrub_text("DOB" + " " * 24 + "14-07-1988", languages=["en"])["counts"]["dob"] == 1
+        text = "DOB" + " " * 25 + "14-07-1988"
+        assert scrub_text(text, languages=["en"])["text"] == text
+
+    def test_compact_date_must_be_a_valid_date(self) -> None:
+        for text in ["dob 12345678", "dob 19901323", "DOB 14-07-1988-5"]:
+            assert scrub_text(text, languages=["en"])["counts"]["dob"] == 0, text
+
+    def test_dotless_and_dotted_i_do_not_match_i(self) -> None:
+        text = "Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990"
+        assert scrub_text(text, languages=["en"])["text"] == text
 
     def test_dob_type_can_be_excluded(self) -> None:
         text = "DOB: 1990-04-23"

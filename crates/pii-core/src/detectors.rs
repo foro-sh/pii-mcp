@@ -2232,68 +2232,156 @@ const DOB_MONTHS: [&str; 43] = [
     "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov",
     "dec", "mrt", "okt", "mär", "mrz", "dez",
 ];
-const DOB_SPACE: &str = r"[ \t\x{a0}]{1,3}";
+/// ``word`` as a pattern matching either case of each letter. Not ``(?i)``:
+/// Python folds ``ı`` and ``İ`` onto ``i``, Rust and JS do not.
+fn ci(word: &str) -> String {
+    word.chars()
+        .map(|c| {
+            let upper: String = c.to_uppercase().collect();
+            if upper == c.to_string() {
+                regex::escape(&upper)
+            } else {
+                format!("[{c}{upper}]")
+            }
+        })
+        .collect()
+}
 
-/// Month names are tried longest first, so ``juni`` is not cut to ``jun``.
+fn dob_sp() -> String {
+    format!(r"[ \t{}]", group_class(&GROUP_SPACES))
+}
+
+fn dob_spaces() -> String {
+    format!("{}{{1,3}}", dob_sp())
+}
+
 fn dob_re(labels: &str) -> Regex {
-    let mut months: Vec<&str> = DOB_MONTHS.to_vec();
-    months.sort_by_key(|m| std::cmp::Reverse(m.chars().count()));
+    let sp = dob_sp();
+    let spaces = dob_spaces();
+    let dashes = group_class(&GROUP_DASHES);
+    let sep = format!(r"[-./{dashes}]{sp}?");
+    let months: Vec<String> = DOB_MONTHS.iter().map(|m| ci(m)).collect();
     let month = format!(r"(?:{})\.?", months.join("|"));
-    let date = format!(
-        r"[0-9]{{4}}[-./][0-9]{{1,2}}[-./][0-9]{{1,2}}|[0-9]{{1,2}}[-./][0-9]{{1,2}}[-./](?:[0-9]{{4}}|[0-9]{{2}})|[0-9]{{1,2}}(?:\.|st|nd|rd|th)?{DOB_SPACE}(?:of{DOB_SPACE})?{month},?{DOB_SPACE}[0-9]{{4}}|{month}{DOB_SPACE}[0-9]{{1,2}}(?:st|nd|rd|th)?,?{DOB_SPACE}[0-9]{{4}}"
+    let ordinal = format!(
+        "(?:{})",
+        ["st", "nd", "rd", "th"].map(ci).join("|")
     );
-    Regex::new(&format!(r#"(?i)(?:{labels})[ \t\x{{a0}}:=|"'-]{{0,6}}({date})"#)).unwrap()
+    let year = "(?:[0-9]{4}|['\u{2019}]?[0-9]{2})";
+    let of = ci("of");
+    let date = [
+        format!(r"[0-9]{{4}}{sep}[0-9]{{1,2}}{sep}[0-9]{{1,2}}"),
+        format!(r"[0-9]{{4}}{sep}{month}{sep}[0-9]{{1,2}}"),
+        format!(r"[0-9]{{1,2}}{sep}[0-9]{{1,2}}{sep}(?:[0-9]{{4}}|[0-9]{{2}})"),
+        format!(r"[0-9]{{1,2}}{sp}[0-9]{{1,2}}{sp}[0-9]{{4}}"),
+        format!(
+            r"[0-9]{{1,2}}(?:\.|{ordinal})?(?:{spaces}(?:{of}{spaces})?|{sep}){month}(?:,?{spaces}|{sep}){year}"
+        ),
+        format!(r"{month}{spaces}[0-9]{{1,2}}{ordinal}?,?{spaces}{year}"),
+        r"[0-9]{8}".to_string(),
+    ]
+    .join("|");
+    let gap_spaces = group_class(&GROUP_SPACES);
+    Regex::new(&format!(
+        r#"(?:{labels})[ \t{gap_spaces}:=|"'{dashes}-]{{0,24}}({date})"#
+    ))
+    .unwrap()
+}
+
+fn dob_word_sep() -> String {
+    format!(r"[ _\t{}-]{{0,3}}", group_class(&GROUP_SPACES))
 }
 
 fn dob_en_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
+        let ws = dob_word_sep();
+        let (date, birth) = (ci("date"), ci("birth"));
         dob_re(&format!(
-            r"d\.o\.b\.?|dob|date[ _-]?of[ _-]?birth|birth[ _-]?date|born(?:{DOB_SPACE}on)?"
+            r"{}\.?|{}|{date}{ws}{}{ws}{birth}|{birth}{ws}{date}|{}(?:{}{})?",
+            ci("d.o.b"),
+            ci("dob"),
+            ci("of"),
+            ci("born"),
+            dob_spaces(),
+            ci("on"),
         ))
     })
 }
 
 fn dob_nl_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| dob_re(&format!(r"geboren(?:{DOB_SPACE}op)?|geboortedatum|geb\.")))
+    RE.get_or_init(|| {
+        dob_re(&format!(
+            r"{}(?:{}{})?|{}|{}(?:-?{})?",
+            ci("geboren"),
+            dob_spaces(),
+            ci("op"),
+            ci("geboortedatum"),
+            ci("geb."),
+            ci("datum"),
+        ))
+    })
 }
 
 fn dob_de_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| dob_re(&format!(r"geboren(?:{DOB_SPACE}am)?|geburtsdatum|geb\.")))
+    RE.get_or_init(|| {
+        dob_re(&format!(
+            r"{}(?:{}{})?|{}|{}(?:-?{})?",
+            ci("geboren"),
+            dob_spaces(),
+            ci("am"),
+            ci("geburtsdatum"),
+            ci("geb."),
+            ci("datum"),
+        ))
+    })
 }
 
-/// Day 1–31 and month 1–12, day and month accepted in either order.
+/// Day 1–31 and month 1–12, day and month accepted in either order. Eight
+/// bare digits are ``YYYYMMDD`` or day and month then a ``YYYY`` year.
 fn dob_date_valid(date: &str) -> bool {
     let runs: Vec<&str> = date
         .split(|c: char| !c.is_ascii_digit())
         .filter(|r| !r.is_empty())
         .collect();
-    let numbers: Vec<u32> = runs.iter().map(|r| r.parse().unwrap_or(0)).collect();
-    if numbers.len() == 2 {
-        return (1..=31).contains(&numbers[0]);
+    let num = |r: &str| r.parse::<u32>().unwrap_or(0);
+    match runs.as_slice() {
+        [digits] => {
+            let year_first =
+                (1..=12).contains(&num(&digits[4..6])) && (1..=31).contains(&num(&digits[6..]));
+            year_first || dob_day_month_ok(num(&digits[..2]), num(&digits[2..4]))
+        }
+        [_, _] => runs
+            .iter()
+            .find(|r| r.len() <= 2)
+            .is_some_and(|r| (1..=31).contains(&num(r))),
+        [first, month, day] if first.len() == 4 => {
+            (1..=12).contains(&num(month)) && (1..=31).contains(&num(day))
+        }
+        [first, second, _] => dob_day_month_ok(num(first), num(second)),
+        _ => false,
     }
-    if runs[0].len() == 4 {
-        return (1..=12).contains(&numbers[1]) && (1..=31).contains(&numbers[2]);
-    }
-    let (first, second) = (numbers[0], numbers[1]);
+}
+
+fn dob_day_month_ok(first: u32, second: u32) -> bool {
     (1..=31).contains(&first) && (1..=31).contains(&second) && first.min(second) <= 12
 }
 
 /// The label starts a word (``_`` before it is fine), and the date is not
-/// the head of a longer number such as a ``YY.MM.DD-SSS.CC``
-/// rijksregisternummer.
+/// the head of a longer number.
 fn dob_bounds_ok(text: &str, start: usize, end: usize) -> bool {
     if text[..start].chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric()) {
         return false;
     }
-    let bytes = text.as_bytes();
-    if bytes.get(end).is_some_and(u8::is_ascii_digit) {
-        return false;
+    let mut after = text[end..].chars();
+    match after.next() {
+        Some(c) if c.is_ascii_digit() => false,
+        Some(c) if "-./".contains(c) || GROUP_DASHES.contains(&c) => {
+            !after.next().is_some_and(|d| d.is_ascii_digit())
+        }
+        _ => true,
     }
-    !(bytes.get(end).is_some_and(|b| b"-./".contains(b))
-        && bytes.get(end + 1).is_some_and(u8::is_ascii_digit))
 }
 
 fn scrub_dob(text: &str, pattern: &Regex) -> (Option<String>, u32) {
@@ -2502,18 +2590,6 @@ fn build_detectors(mask: u8) -> Vec<Detector> {
             scrub: scrub_phone_international,
         });
     }
-    for (on, scrub) in [
-        (has_en, scrub_dob_en as ScrubFn),
-        (has_nl, scrub_dob_nl),
-        (has_de, scrub_dob_de),
-    ] {
-        if on {
-            pack.push(Detector {
-                category: PiiCategory::Dob,
-                scrub,
-            });
-        }
-    }
     if has_en {
         pack.push(Detector {
             category: PiiCategory::Ssn,
@@ -2528,6 +2604,18 @@ fn build_detectors(mask: u8) -> Vec<Detector> {
             category: PiiCategory::Bsn,
             scrub: scrub_be_nrn,
         });
+    }
+    for (on, scrub) in [
+        (has_en, scrub_dob_en as ScrubFn),
+        (has_nl, scrub_dob_nl),
+        (has_de, scrub_dob_de),
+    ] {
+        if on {
+            pack.push(Detector {
+                category: PiiCategory::Dob,
+                scrub,
+            });
+        }
     }
     // National phone forms (trunk ``0`` + area code) before bare-digit IDs, so
     // BSN does not take the subscriber part of ``040 78703244``.

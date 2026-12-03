@@ -823,6 +823,28 @@ mod tests {
     }
 
     #[test]
+    fn labelled_date_of_birth_forms() {
+        for (text, langs, want) in [
+            ("geboren 85.07.30 033.28", &["nl"][..], "geboren [BSN]"),
+            ("DOB 13-13-1999 DOB 12-12-1999", &["en"][..], "DOB 13-13-1999 DOB [DOB]"),
+            ("Date Of  Birth: 14/07/1988", &["en"][..], "Date Of  Birth: [DOB]"),
+            ("Geb.-Datum: 14.07.1988 geb.datum 14-07-1988", &["nl", "de"][..], "Geb.-Datum: [DOB] geb.datum [DOB]"),
+            ("DOB 23-Apr-90 born May 5 '88 DOB 23 04 1990", &["en"][..], "DOB [DOB] born [DOB] DOB [DOB]"),
+            ("DOB 1990-Apr-23 DOB 19900423 geb. 23. 04. 1990", &["en", "de"][..], "DOB [DOB] DOB [DOB] geb. [DOB]"),
+            ("DOB 23\u{2013}04\u{2013}1990 DOB\u{202f}14\u{a0}Jul\u{2009}1988", &["en"][..], "DOB [DOB] DOB\u{202f}[DOB]"),
+            ("dob 12345678 dob 19901323 DOB 14-07-1988-5", &["en"][..], "dob 12345678 dob 19901323 DOB 14-07-1988-5"),
+            ("Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990", &["en"][..], "Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990"),
+        ] {
+            let langs: Vec<String> = langs.iter().map(|l| l.to_string()).collect();
+            assert_eq!(scrub_text(text, Some(&langs), true).unwrap().text, want, "{text}");
+        }
+        for (gap, masked) in [(24, 1), (25, 0)] {
+            let text = format!("DOB{}14-07-1988", " ".repeat(gap));
+            assert_eq!(scrub_text(&text, None, true).unwrap().counts["dob"], masked);
+        }
+    }
+
+    #[test]
     fn masks_glued_emails() {
         let r = scrub_text("a@b.comc@d.com", None, true).unwrap();
         assert_eq!(r.text, "[EMAIL][EMAIL]");

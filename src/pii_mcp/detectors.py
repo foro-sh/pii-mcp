@@ -144,16 +144,20 @@ Patterns:
   right before it on the same line, since a bare date cannot be told from an
   invoice or order date. Labels per pack, any case: ``en`` ``DOB`` /
   ``D.O.B.`` / ``date of birth`` / ``birth date`` / ``born (on)``; ``nl``
-  ``geboren (op)`` / ``geboortedatum`` / ``geb.``; ``de`` ``geboren (am)`` /
-  ``Geburtsdatum`` / ``geb.``. The English words may be joined by ``_``,
-  ``-`` or nothing (``date_of_birth``, ``birthDate``), and an ``_`` may
-  precede the label (``patient_dob``). Up to six spaces, tabs, ``:``,
-  ``=``, ``|``, quotes or hyphens sit between label and date. Dates:
-  ``1990-04-23``, ``14-07-1988`` / ``07/14/88`` (``-``, ``.`` or ``/``;
-  day and month in either order), and a day, month name (en/nl/de, full
-  or abbreviated) and year (``23. April 1990``, ``April 23, 1990``). Only
-  the date is masked; the label stays readable. A date followed by more
-  digits (``85.07.30-033.28``) is left to the other detectors.
+  ``geboren (op)`` / ``geboortedatum`` / ``geb.`` / ``geb.datum``; ``de``
+  ``geboren (am)`` / ``Geburtsdatum`` / ``geb.`` / ``Geb.-Datum``. The
+  English words may be joined by up to three spaces, ``_`` or ``-``, or
+  nothing (``Date Of  Birth``, ``date_of_birth``, ``birthDate``), and an
+  ``_`` may precede the label (``patient_dob``). Up to 24 spaces, tabs,
+  ``:``, ``=``, ``|``, quotes or dashes sit between label and date. Dates:
+  ``1990-04-23``, ``14-07-1988`` / ``07/14/88`` / ``23. 04. 1990`` /
+  ``23 04 1990`` (day and month in either order), ``19900423`` /
+  ``14071988``, and a month name (en/nl/de, full or abbreviated) with a day
+  and year (``23. April 1990``, ``April 23, 1990``, ``23-Apr-90``,
+  ``1990-Apr-23``, ``May 5 '88``). Separators include nbsp, thin spaces and
+  unicode dashes. Only the date is masked; the label stays readable. A date
+  followed by more digits is left to the other detectors, and the BE
+  rijksregisternummer (``85.07.30-033.28``) runs first.
 - Secrets (``secret``): not PII, but the same leak path into logs and model
   context. Vendor-prefixed keys (``sk-``, ``ghp_``/``gho_``/…, ``github_pat_``,
   AWS ``AKIA``/``ASIA``, Slack ``xox?-``, Stripe ``sk_``/``rk_``, Google
@@ -1639,26 +1643,54 @@ _DOB_MONTHS = (
     "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov",
     "dec", "mrt", "okt", "mär", "mrz", "dez",
 )
-_DOB_SPACE = r"[ \t\xa0]{1,3}"
-_DOB_MONTH = "(?:" + "|".join(sorted(set(_DOB_MONTHS), key=len, reverse=True)) + r")\.?"
+
+
+def _ci(word: str) -> str:
+    """``word`` as a pattern matching either case of each letter. Not
+    ``re.IGNORECASE``: Python folds ``ı`` and ``İ`` onto ``i``, Rust and JS
+    do not."""
+    return "".join(
+        f"[{c}{c.upper()}]" if c != c.upper() else re.escape(c) for c in word
+    )
+
+
+_DOB_SP = rf"[ \t{_GROUP_SPACES}]"
+_DOB_SPACES = rf"{_DOB_SP}{{1,3}}"
+_DOB_SEP = rf"[-./{_GROUP_DASHES}]{_DOB_SP}?"
+_DOB_MONTH = "(?:" + "|".join(_ci(m) for m in _DOB_MONTHS) + r")\.?"
+_DOB_ORDINAL = "(?:" + "|".join(_ci(o) for o in ("st", "nd", "rd", "th")) + ")"
+_DOB_YEAR = "(?:[0-9]{4}|['’]?[0-9]{2})"
 _DOB_DATE = (
-    r"[0-9]{4}[-./][0-9]{1,2}[-./][0-9]{1,2}"
-    r"|[0-9]{1,2}[-./][0-9]{1,2}[-./](?:[0-9]{4}|[0-9]{2})"
-    rf"|[0-9]{{1,2}}(?:\.|st|nd|rd|th)?{_DOB_SPACE}(?:of{_DOB_SPACE})?{_DOB_MONTH},?{_DOB_SPACE}[0-9]{{4}}"
-    rf"|{_DOB_MONTH}{_DOB_SPACE}[0-9]{{1,2}}(?:st|nd|rd|th)?,?{_DOB_SPACE}[0-9]{{4}}"
+    rf"[0-9]{{4}}{_DOB_SEP}[0-9]{{1,2}}{_DOB_SEP}[0-9]{{1,2}}"
+    rf"|[0-9]{{4}}{_DOB_SEP}{_DOB_MONTH}{_DOB_SEP}[0-9]{{1,2}}"
+    rf"|[0-9]{{1,2}}{_DOB_SEP}[0-9]{{1,2}}{_DOB_SEP}(?:[0-9]{{4}}|[0-9]{{2}})"
+    rf"|[0-9]{{1,2}}{_DOB_SP}[0-9]{{1,2}}{_DOB_SP}[0-9]{{4}}"
+    rf"|[0-9]{{1,2}}(?:\.|{_DOB_ORDINAL})?(?:{_DOB_SPACES}(?:{_ci('of')}{_DOB_SPACES})?|{_DOB_SEP})"
+    rf"{_DOB_MONTH}(?:,?{_DOB_SPACES}|{_DOB_SEP}){_DOB_YEAR}"
+    rf"|{_DOB_MONTH}{_DOB_SPACES}[0-9]{{1,2}}{_DOB_ORDINAL}?,?{_DOB_SPACES}{_DOB_YEAR}"
+    r"|[0-9]{8}"
 )
-_DOB_GAP = r"[ \t\xa0:=|\"'-]{0,6}"
+_DOB_GAP = rf"[ \t{_GROUP_SPACES}:=|\"'{_GROUP_DASHES}-]{{0,24}}"
+_DOB_WORD_SEP = rf"[ _\t{_GROUP_SPACES}-]{{0,3}}"
 
 
 def _dob_re(labels: str) -> re.Pattern[str]:
-    return re.compile(rf"(?:{labels}){_DOB_GAP}({_DOB_DATE})", re.IGNORECASE)
+    return re.compile(rf"(?:{labels}){_DOB_GAP}({_DOB_DATE})")
 
 
 DOB_EN_RE = _dob_re(
-    rf"d\.o\.b\.?|dob|date[ _-]?of[ _-]?birth|birth[ _-]?date|born(?:{_DOB_SPACE}on)?"
+    rf"{_ci('d.o.b')}\.?|{_ci('dob')}"
+    rf"|{_ci('date')}{_DOB_WORD_SEP}{_ci('of')}{_DOB_WORD_SEP}{_ci('birth')}"
+    rf"|{_ci('birth')}{_DOB_WORD_SEP}{_ci('date')}|{_ci('born')}(?:{_DOB_SPACES}{_ci('on')})?"
 )
-DOB_NL_RE = _dob_re(rf"geboren(?:{_DOB_SPACE}op)?|geboortedatum|geb\.")
-DOB_DE_RE = _dob_re(rf"geboren(?:{_DOB_SPACE}am)?|geburtsdatum|geb\.")
+DOB_NL_RE = _dob_re(
+    rf"{_ci('geboren')}(?:{_DOB_SPACES}{_ci('op')})?|{_ci('geboortedatum')}"
+    rf"|{_ci('geb.')}(?:-?{_ci('datum')})?"
+)
+DOB_DE_RE = _dob_re(
+    rf"{_ci('geboren')}(?:{_DOB_SPACES}{_ci('am')})?|{_ci('geburtsdatum')}"
+    rf"|{_ci('geb.')}(?:-?{_ci('datum')})?"
+)
 
 
 def _is_ascii_alnum(ch: str) -> bool:
@@ -1667,29 +1699,38 @@ def _is_ascii_alnum(ch: str) -> bool:
 
 def _dob_date_valid(date: str) -> bool:
     """Day 1–31 and month 1–12. ``14-07-1988`` and ``07/14/1988`` both
-    pass: day and month are each accepted in either order."""
+    pass: day and month are each accepted in either order. Eight bare digits
+    are ``YYYYMMDD`` or day and month then a ``YYYY`` year."""
     runs = re.findall(r"[0-9]+", date)
     numbers = [int(n) for n in runs]
-    if len(numbers) == 2:
-        return 1 <= numbers[0] <= 31
+    if len(runs) == 1:
+        digits = runs[0]
+        year_first = 1 <= int(digits[4:6]) <= 12 and 1 <= int(digits[6:]) <= 31
+        return year_first or _dob_day_month_ok(int(digits[:2]), int(digits[2:4]))
+    if len(runs) == 2:
+        return 1 <= next(n for r, n in zip(runs, numbers) if len(r) <= 2) <= 31
     if len(runs[0]) == 4:
-        month, day = numbers[1], numbers[2]
-        return 1 <= month <= 12 and 1 <= day <= 31
-    first, second = numbers[0], numbers[1]
+        return 1 <= numbers[1] <= 12 and 1 <= numbers[2] <= 31
+    return _dob_day_month_ok(numbers[0], numbers[1])
+
+
+def _dob_day_month_ok(first: int, second: int) -> bool:
     return 1 <= first <= 31 and 1 <= second <= 31 and min(first, second) <= 12
+
+
+_DOB_TAIL_SEPS = frozenset("-./" + _GROUP_DASHES)
 
 
 def _dob_bounds_ok(text: str, start: int, end: int) -> bool:
     """The label starts a word (an ``_`` before it is fine: ``patient_dob``),
-    and the date is not the head of a longer number, so the
-    ``YY.MM.DD-SSS.CC`` rijksregisternummer is left to its own detector."""
+    and the date is not the head of a longer number."""
     if start > 0 and _is_ascii_alnum(text[start - 1]):
         return False
     if end < len(text) and text[end].isascii() and text[end].isdigit():
         return False
     return not (
         end + 1 < len(text)
-        and text[end] in "-./"
+        and text[end] in _DOB_TAIL_SEPS
         and text[end + 1].isascii()
         and text[end + 1].isdigit()
     )
