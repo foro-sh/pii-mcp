@@ -54,6 +54,11 @@ def email(r: R) -> str:
     return value.upper() if r.random() < 0.05 else value
 
 
+def email_urlencoded(r: R) -> str:
+    """An address as a query-string value: ``@`` and ``+`` percent-encoded."""
+    return email(r).replace("+", "%2B").replace("@", "%40")
+
+
 _IBAN_BBAN: dict[str, Callable[[R], str]] = {
     "NL": lambda r: "".join(r.choice(string.ascii_uppercase) for _ in range(4)) + _digits(r, 10),
     "DE": lambda r: _digits(r, 18),
@@ -416,6 +421,12 @@ def phone_intl(r: R) -> str:
     )
 
 
+def phone_intl_urlencoded(r: R) -> str:
+    """An international number as a query-string value: ``+`` and spaces
+    percent-encoded."""
+    return phone_intl(r).replace("+", r.choice(["%2B", "%2b"])).replace(" ", "%20")
+
+
 _FORBIDDEN_PAIRS = ("SA", "SD", "SS")
 
 
@@ -530,6 +541,7 @@ def secret(r: R) -> str:
 # (category, generator, languages the detector needs).
 PII: list[tuple[str, Callable[[R], str], tuple[str, ...]]] = [
     ("email", email, ()),
+    ("email", email_urlencoded, ()),
     ("iban", iban, ()),
     ("credit_card", credit_card, ()),
     ("mac", mac, ()),
@@ -551,6 +563,7 @@ PII: list[tuple[str, Callable[[R], str], tuple[str, ...]]] = [
     ("phone", phone_en, ("en",)),
     ("phone", phone_de, ("de",)),
     ("phone", phone_intl, ("en",)),
+    ("phone", phone_intl_urlencoded, ("en",)),
     ("address", postcode_nl, ("nl",)),
     ("address", postcode_uk, ("en",)),
     ("address", street_nl, ("nl",)),
