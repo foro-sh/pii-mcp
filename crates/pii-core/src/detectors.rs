@@ -38,6 +38,9 @@
 //! document type, optional MRZ check digit (weights 7-3-1, `A`=10 .. `Z`=35,
 //! mod 10) validated when present. See `checksum::de_passport_valid`. A hit
 //! next to `-` or before `=` is left alone, same guard as NINO.
+//! Date of birth (`dob`, per pack): a date right after a birth label on the
+//! same line; only the date is masked. Labels and date shapes match the
+//! Python module docstring.
 //! Secrets (`secret`, universal, runs first): vendor-prefixed keys and JWTs
 //! bounded by non-`[A-Za-z0-9_-]`, plus the credential after `Bearer` when it
 //! is 16+ chars with a digit or a non-initial uppercase letter.
@@ -71,6 +74,7 @@ pub enum PiiCategory {
     Person,
     Address,
     LicensePlate,
+    Dob,
     Secret,
 }
 
@@ -94,6 +98,7 @@ impl PiiCategory {
             Self::Person => "person",
             Self::Address => "address",
             Self::LicensePlate => "license_plate",
+            Self::Dob => "dob",
             Self::Secret => "secret",
         }
     }
@@ -2219,6 +2224,119 @@ fn scrub_nl_license_plate(text: &str) -> (Option<String>, u32) {
     )
 }
 
+const DOB_MONTHS: [&str; 43] = [
+    "january", "february", "march", "april", "may", "june", "july", "august",
+    "september", "october", "november", "december",
+    "januari", "februari", "maart", "mei", "juni", "juli", "augustus", "oktober",
+    "januar", "jänner", "februar", "märz", "mai", "dezember",
+    "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov",
+    "dec", "mrt", "okt", "mär", "mrz", "dez",
+];
+const DOB_SPACE: &str = r"[ \t\x{a0}]{1,3}";
+
+/// Month names are tried longest first, so ``juni`` is not cut to ``jun``.
+fn dob_re(labels: &str) -> Regex {
+    let mut months: Vec<&str> = DOB_MONTHS.to_vec();
+    months.sort_by_key(|m| std::cmp::Reverse(m.chars().count()));
+    let month = format!(r"(?:{})\.?", months.join("|"));
+    let date = format!(
+        r"[0-9]{{4}}[-./][0-9]{{1,2}}[-./][0-9]{{1,2}}|[0-9]{{1,2}}[-./][0-9]{{1,2}}[-./](?:[0-9]{{4}}|[0-9]{{2}})|[0-9]{{1,2}}(?:\.|st|nd|rd|th)?{DOB_SPACE}(?:of{DOB_SPACE})?{month},?{DOB_SPACE}[0-9]{{4}}|{month}{DOB_SPACE}[0-9]{{1,2}}(?:st|nd|rd|th)?,?{DOB_SPACE}[0-9]{{4}}"
+    );
+    Regex::new(&format!(r#"(?i)(?:{labels})[ \t\x{{a0}}:=|"'-]{{0,6}}({date})"#)).unwrap()
+}
+
+fn dob_en_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        dob_re(&format!(
+            r"d\.o\.b\.?|dob|date[ _-]?of[ _-]?birth|birth[ _-]?date|born(?:{DOB_SPACE}on)?"
+        ))
+    })
+}
+
+fn dob_nl_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| dob_re(&format!(r"geboren(?:{DOB_SPACE}op)?|geboortedatum|geb\.")))
+}
+
+fn dob_de_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| dob_re(&format!(r"geboren(?:{DOB_SPACE}am)?|geburtsdatum|geb\.")))
+}
+
+/// Day 1–31 and month 1–12, day and month accepted in either order.
+fn dob_date_valid(date: &str) -> bool {
+    let runs: Vec<&str> = date
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|r| !r.is_empty())
+        .collect();
+    let numbers: Vec<u32> = runs.iter().map(|r| r.parse().unwrap_or(0)).collect();
+    if numbers.len() == 2 {
+        return (1..=31).contains(&numbers[0]);
+    }
+    if runs[0].len() == 4 {
+        return (1..=12).contains(&numbers[1]) && (1..=31).contains(&numbers[2]);
+    }
+    let (first, second) = (numbers[0], numbers[1]);
+    (1..=31).contains(&first) && (1..=31).contains(&second) && first.min(second) <= 12
+}
+
+/// The label starts a word (``_`` before it is fine), and the date is not
+/// the head of a longer number such as a ``YY.MM.DD-SSS.CC``
+/// rijksregisternummer.
+fn dob_bounds_ok(text: &str, start: usize, end: usize) -> bool {
+    if text[..start].chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric()) {
+        return false;
+    }
+    let bytes = text.as_bytes();
+    if bytes.get(end).is_some_and(u8::is_ascii_digit) {
+        return false;
+    }
+    !(bytes.get(end).is_some_and(|b| b"-./".contains(b))
+        && bytes.get(end + 1).is_some_and(u8::is_ascii_digit))
+}
+
+fn scrub_dob(text: &str, pattern: &Regex) -> (Option<String>, u32) {
+    let mut count = 0u32;
+    let mut out: Option<String> = None;
+    let mut last = 0usize;
+    let mut pos = 0usize;
+    while let Some(caps) = pattern.captures_at(text, pos) {
+        let whole = caps.get(0).unwrap();
+        let date = caps.get(1).unwrap();
+        if !(dob_bounds_ok(text, whole.start(), date.end()) && dob_date_valid(date.as_str())) {
+            pos = whole.start() + 1;
+            continue;
+        }
+        let buf = out.get_or_insert_with(|| String::with_capacity(text.len()));
+        buf.push_str(&text[last..date.start()]);
+        let (rep, masked) = emit("[DOB]", date.as_str());
+        buf.push_str(&rep);
+        last = date.end();
+        pos = date.end();
+        count += u32::from(masked);
+    }
+    match out {
+        None => (None, 0),
+        Some(mut buf) => {
+            buf.push_str(&text[last..]);
+            (Some(buf), count)
+        }
+    }
+}
+
+fn scrub_dob_en(text: &str) -> (Option<String>, u32) {
+    scrub_dob(text, dob_en_re())
+}
+
+fn scrub_dob_nl(text: &str) -> (Option<String>, u32) {
+    scrub_dob(text, dob_nl_re())
+}
+
+fn scrub_dob_de(text: &str) -> (Option<String>, u32) {
+    scrub_dob(text, dob_de_re())
+}
+
 fn secret_prefix_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -2383,6 +2501,18 @@ fn build_detectors(mask: u8) -> Vec<Detector> {
             category: PiiCategory::Phone,
             scrub: scrub_phone_international,
         });
+    }
+    for (on, scrub) in [
+        (has_en, scrub_dob_en as ScrubFn),
+        (has_nl, scrub_dob_nl),
+        (has_de, scrub_dob_de),
+    ] {
+        if on {
+            pack.push(Detector {
+                category: PiiCategory::Dob,
+                scrub,
+            });
+        }
     }
     if has_en {
         pack.push(Detector {

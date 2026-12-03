@@ -24,6 +24,7 @@ export const PII_TYPES = [
   "person",
   "address",
   "license_plate",
+  "dob",
   "secret",
 ] as const;
 

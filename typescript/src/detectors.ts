@@ -135,6 +135,12 @@
  *   with another separator in the remaining gap (``85.07.30.033 28``,
  *   ``85 07.30.033.28``) are an IPv4 shape, which the universal IP detector
  *   masks first.
+ * - Date of birth (``dob``): a date right after a birth label on the same
+ *   line (``en`` DOB / D.O.B. / date of birth / birth date / born (on); ``nl``
+ *   geboren (op) / geboortedatum / geb.; ``de`` geboren (am) / Geburtsdatum /
+ *   geb.; any case, English words joined by ``_``/``-``/nothing). Numeric
+ *   ``Y-M-D`` / ``D-M-Y`` / ``M-D-Y`` or day + month name + year; only the date
+ *   is masked. A date followed by more digits is left alone.
  * - Secrets (``secret``, runs first): vendor-prefixed keys and JWTs bounded by
  *   non-``[A-Za-z0-9_-]``, plus the credential after ``Bearer`` (any case)
  *   when it is 16+ chars with a digit or a non-initial uppercase letter.
@@ -164,6 +170,7 @@ export type PiiCategory =
   | "phone"
   | "address"
   | "license_plate"
+  | "dob"
   | "secret";
 
 export interface Detector {
@@ -1731,6 +1738,98 @@ export const nlLicensePlateDetector: Detector = {
   type: "license_plate",
   scrub: scrubNlLicensePlate,
 };
+
+const DOB_MONTHS = [
+  "january", "february", "march", "april", "may", "june", "july", "august",
+  "september", "october", "november", "december",
+  "januari", "februari", "maart", "mei", "juni", "juli", "augustus", "oktober",
+  "januar", "jänner", "februar", "märz", "mai", "dezember",
+  "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov",
+  "dec", "mrt", "okt", "mär", "mrz", "dez",
+];
+const DOB_SPACE = String.raw`[ \t\u00a0]{1,3}`;
+// Longest first, so ``juni`` is not cut to ``jun``.
+const DOB_MONTH = String.raw`(?:${[...DOB_MONTHS].sort((a, b) => b.length - a.length).join("|")})\.?`;
+const DOB_DATE = [
+  String.raw`[0-9]{4}[-./][0-9]{1,2}[-./][0-9]{1,2}`,
+  String.raw`[0-9]{1,2}[-./][0-9]{1,2}[-./](?:[0-9]{4}|[0-9]{2})`,
+  String.raw`[0-9]{1,2}(?:\.|st|nd|rd|th)?${DOB_SPACE}(?:of${DOB_SPACE})?${DOB_MONTH},?${DOB_SPACE}[0-9]{4}`,
+  String.raw`${DOB_MONTH}${DOB_SPACE}[0-9]{1,2}(?:st|nd|rd|th)?,?${DOB_SPACE}[0-9]{4}`,
+].join("|");
+
+function dobRe(labels: string): RegExp {
+  return new RegExp(String.raw`(?:${labels})[ \t\u00a0:=|"'\-]{0,6}(${DOB_DATE})`, "giu");
+}
+
+const DOB_EN_RE = dobRe(
+  String.raw`d\.o\.b\.?|dob|date[ _\-]?of[ _\-]?birth|birth[ _\-]?date|born(?:${DOB_SPACE}on)?`,
+);
+const DOB_NL_RE = dobRe(String.raw`geboren(?:${DOB_SPACE}op)?|geboortedatum|geb\.`);
+const DOB_DE_RE = dobRe(String.raw`geboren(?:${DOB_SPACE}am)?|geburtsdatum|geb\.`);
+
+/** Day 1–31 and month 1–12, day and month accepted in either order. */
+function dobDateValid(date: string): boolean {
+  const runs = date.match(/[0-9]+/g)!;
+  const numbers = runs.map(Number);
+  if (numbers.length === 2) {
+    return numbers[0]! >= 1 && numbers[0]! <= 31;
+  }
+  if (runs[0]!.length === 4) {
+    return numbers[1]! >= 1 && numbers[1]! <= 12 && numbers[2]! >= 1 && numbers[2]! <= 31;
+  }
+  const [first, second] = [numbers[0]!, numbers[1]!];
+  return first >= 1 && first <= 31 && second >= 1 && second <= 31 && Math.min(first, second) <= 12;
+}
+
+/**
+ * The label starts a word (``_`` before it is fine), and the date is not the
+ * head of a longer number such as a ``YY.MM.DD-SSS.CC`` rijksregisternummer.
+ */
+function dobBoundsOk(text: string, start: number, end: number): boolean {
+  if (start > 0 && /[A-Za-z0-9]/.test(text[start - 1]!)) {
+    return false;
+  }
+  if (isAsciiDigit(text[end])) {
+    return false;
+  }
+  return !("-./".includes(text[end] ?? "x") && isAsciiDigit(text[end + 1]));
+}
+
+function makeDobDetector(pattern: RegExp): Detector {
+  return {
+    type: "dob",
+    scrub(text: string): { text: string; count: number } {
+      const re = cloneRegExp(pattern);
+      let count = 0;
+      const parts: string[] = [];
+      let last = 0;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(text)) !== null) {
+        const date = m[1]!;
+        const end = m.index + m[0].length;
+        const start = end - date.length;
+        if (!(dobBoundsOk(text, m.index, end) && dobDateValid(date))) {
+          re.lastIndex = m.index + 1;
+          continue;
+        }
+        const r = mask("[DOB]", date);
+        parts.push(text.slice(last, start));
+        parts.push(r.text);
+        last = end;
+        if (r.masked) count += 1;
+      }
+      if (parts.length === 0) {
+        return { text, count: 0 };
+      }
+      parts.push(text.slice(last));
+      return { text: parts.join(""), count };
+    },
+  };
+}
+
+export const dobEnDetector = makeDobDetector(DOB_EN_RE);
+export const dobNlDetector = makeDobDetector(DOB_NL_RE);
+export const dobDeDetector = makeDobDetector(DOB_DE_RE);
 
 const SECRET_PREFIX_RE = new RegExp(
   [

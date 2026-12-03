@@ -40,6 +40,7 @@ pub const PII_TYPES: &[&str] = &[
     "person",
     "address",
     "license_plate",
+    "dob",
     "secret",
 ];
 
@@ -793,6 +794,32 @@ mod tests {
         assert_eq!(r.text, "Contact [EMAIL] for help");
         assert!(r.found);
         assert_eq!(r.counts["email"], 1);
+    }
+
+    #[test]
+    fn masks_labelled_date_of_birth() {
+        let en = scrub_text("Employee: Fatima Bouzid\nDOB: 1990-04-23", None, true).unwrap();
+        assert_eq!(en.text, "Employee: Fatima Bouzid\nDOB: [DOB]");
+        assert_eq!(en.counts["dob"], 1);
+        let nl = scrub_text(
+            "Paspoort NWR5L3J81, geboren 14-07-1988 te Utrecht",
+            Some(&["nl".to_string()]),
+            true,
+        )
+        .unwrap();
+        assert_eq!(nl.text, "Paspoort [PASSPORT], geboren [DOB] te Utrecht");
+        let de = scrub_text("geboren am 23. März 1990", Some(&["de".to_string()]), true).unwrap();
+        assert_eq!(de.text, "geboren am [DOB]");
+        for text in [
+            "invoice date 14-07-1988",
+            "reborn 14-07-1988",
+            "Date of birth\n1990-04-23",
+            "DOB 13-13-1999",
+        ] {
+            assert_eq!(scrub_text(text, None, true).unwrap().text, text);
+        }
+        let nrn = scrub_text("geboren 85.07.30-033.28", Some(&["nl".to_string()]), true).unwrap();
+        assert_eq!(nrn.text, "geboren [BSN]");
     }
 
     #[test]
