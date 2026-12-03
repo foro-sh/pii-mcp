@@ -89,7 +89,11 @@ def load_private_templates(path: str) -> list[str]:
     return [t for _, t in templates]
 
 
-def build(seed: int, templates: list[str] = TEMPLATES) -> tuple[list[tuple], list[tuple], list[tuple]]:
+def build(
+    seed: int,
+    templates: list[str] = TEMPLATES,
+    generator_templates: dict[str, list[str]] = GENERATOR_TEMPLATES,
+) -> tuple[list[tuple], list[tuple], list[tuple]]:
     r = random.Random(seed)
     n = PER_GENERATOR
     generators = list(PII)
@@ -97,7 +101,7 @@ def build(seed: int, templates: list[str] = TEMPLATES) -> tuple[list[tuple], lis
         (
             cat,
             gen.__name__,
-            r.choice(templates + GENERATOR_TEMPLATES.get(gen.__name__, [])),
+            r.choice(templates + generator_templates.get(gen.__name__, [])),
             gen(r),
             sorted(set(DEFAULT_LANGS) | set(langs)),
         )
@@ -122,8 +126,13 @@ def judge_pii(template: str, value: str, langs: list[str]) -> tuple[bool, bool, 
     return any(c in marked for c in chunks), True, out
 
 
-def score(seed: int, show: int, templates: list[str] = TEMPLATES) -> dict:
-    pii, clean, ambiguous = build(seed, templates)
+def score(
+    seed: int,
+    show: int,
+    templates: list[str] = TEMPLATES,
+    generator_templates: dict[str, list[str]] = GENERATOR_TEMPLATES,
+) -> dict:
+    pii, clean, ambiguous = build(seed, templates, generator_templates)
     leaks: Counter[str] = Counter()
     overreach: Counter[str] = Counter()
     totals: Counter[str] = Counter()
@@ -278,10 +287,11 @@ def main() -> None:
         if not path:
             sys.exit("holdout needs PII_EVAL_HOLDOUT_TEMPLATES (a template file outside the repo)")
         templates = load_private_templates(path)
+        generator_templates: dict[str, list[str]] = {}
     else:
-        seed, templates = DEV_SEED, TEMPLATES
+        seed, templates, generator_templates = DEV_SEED, TEMPLATES, GENERATOR_TEMPLATES
 
-    result = score(seed, 0 if args.split == "holdout" else args.show, templates)
+    result = score(seed, 0 if args.split == "holdout" else args.show, templates, generator_templates)
     gates = {"redos": gate_redos()}
     if not args.quick:
         gates["pytest"] = gate_pytest()

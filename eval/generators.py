@@ -685,14 +685,12 @@ TEMPLATES: list[str] = [
     "prefix\t{}\tsuffix",
 ]
 
-# Extra contexts for one generator, drawn alongside ``TEMPLATES``: a
-# percent-encoded value sits in a query string, or in a redirect URL that is
-# itself encoded once more around it.
 URL_TEMPLATES: list[str] = [
     "https://shop.example.nl/account?q={}&ref=abc123",
     "/callback?state=xyz&value={}",
     "next=%2Fcb%3Fq%3D{}%26ref%3Dabc",
     "msg=Bel%20me%20op%20{}%2C%20dank",
+    "msg=Bel+me+op+{}+of+mail",
 ]
 GENERATOR_TEMPLATES: dict[str, list[str]] = {
     "email_urlencoded": URL_TEMPLATES,
