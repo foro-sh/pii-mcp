@@ -641,6 +641,10 @@ var BSN_RES = [
   new RegExp(
     String.raw`\b\d{3}(?:${ID_SPACE}|${ID_DASH}|\.)\d{3}(?:${ID_SPACE}|${ID_DASH}|\.)\d{3}\b`,
     "g"
+  ),
+  new RegExp(
+    String.raw`\b\d{4}(?:${ID_SPACE}|${ID_DASH}|\.)\d{2}(?:${ID_SPACE}|${ID_DASH}|\.)\d{3}\b`,
+    "g"
   )
 ];
 function bsnValid(value) {

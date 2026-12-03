@@ -966,10 +966,15 @@ const ID_DASH = String.raw`[\-${GROUP_DASHES}]`;
 const ID_SEPS = new RegExp(String.raw`[ .\-/${GROUP_SPACES}${GROUP_DASHES}]`, "g");
 
 // ``(?<!\d\.)``: the fractional part of a decimal (``0.12345678``) is not an id.
+// Grouped 3-3-3, or 4-2-3 as the Belastingdienst prints it (``1234.56.782``).
 const BSN_RES = [
   /(?<!\d\.)\b\d{8,9}\b/g,
   new RegExp(
     String.raw`\b\d{3}(?:${ID_SPACE}|${ID_DASH}|\.)\d{3}(?:${ID_SPACE}|${ID_DASH}|\.)\d{3}\b`,
+    "g",
+  ),
+  new RegExp(
+    String.raw`\b\d{4}(?:${ID_SPACE}|${ID_DASH}|\.)\d{2}(?:${ID_SPACE}|${ID_DASH}|\.)\d{3}\b`,
     "g",
   ),
 ] as const;

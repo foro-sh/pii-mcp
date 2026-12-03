@@ -915,10 +915,14 @@ def _strip_id_seps(value: str) -> str:
 
 
 # ``(?<!\d\.)``: the fractional part of a decimal (``0.12345678``) is not an id.
+# Grouped 3-3-3, or 4-2-3 as the Belastingdienst prints it (``1234.56.782``).
 BSN_RES: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?<!\d\.)\b\d{8,9}\b"),
     re.compile(
         rf"\b\d{{3}}(?:{_ID_SPACE}|{_ID_DASH}|\.)\d{{3}}(?:{_ID_SPACE}|{_ID_DASH}|\.)\d{{3}}\b"
+    ),
+    re.compile(
+        rf"\b\d{{4}}(?:{_ID_SPACE}|{_ID_DASH}|\.)\d{{2}}(?:{_ID_SPACE}|{_ID_DASH}|\.)\d{{3}}\b"
     ),
 )
 
