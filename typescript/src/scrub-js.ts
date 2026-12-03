@@ -4,26 +4,25 @@
  * Universal detectors (email, IBAN, credit card, BIC, MAC, IMEI, IP, location)
  * always run. Locale packs add national IDs / phone shapes / NL and UK
  * postcodes / kentekens / VAT IDs / passport numbers / labelled dates of birth.
- * Counts always include
- * every ``PiiType`` key (0 when unused). ``person`` stays 0 until key-aware
- * masking (issue #52). ``address`` counts street + house number hits and NL /
- * UK postcodes.
+ * Counts always include every ``PiiType`` key (0 when unused). ``person``
+ * stays 0 until key-aware masking (issue #52). ``address`` counts street +
+ * house number hits and NL / UK postcodes.
  *
  * ``MAX_SCRUB_BYTES`` matches foro-proxy (32 MiB). Oversize raises
  * ``PiiScrubError`` so callers withhold rather than forward unscrubbed text.
  *
  * Detector pack order (see ``detectorsFor``): universal → international phone
  * (when any pack is active, before national IDs so ``+31(0)6…`` is not eaten by
- * SSN) → labelled date of birth per pack (en, nl, de; before the numeric
- * detectors so no date part is taken as a phone or ID) → UK NHS number when ``en`` (its ``3-3-4`` shape is a NANP number, and
- * an NL trunk-``0`` phone match can start in its middle group) → locale phone
- * forms (before BSN takes the subscriber part of ``040 78703244``) →
- * checksum/rule-backed national IDs (DE IdNr before BSN, BSN before SSN when
- * both packs are on, US ITIN before SSN; DE USt-IdNr and NL BTW before BSN,
- * DE/NL passport after) → street + house number per pack (en, de, nl) →
- * postcode per pack → kenteken when ``nl``. The BE rijksregisternummer runs
- * before the locale phone forms when ``nl``: its grouped tail is an NL or DE
- * national phone shape.
+ * SSN) → UK NHS number when ``en`` (its ``3-3-4`` shape is a NANP number, and
+ * an NL trunk-``0`` phone match can start in its middle group) → BE
+ * rijksregisternummer when ``nl`` (its grouped tail is an NL or DE national
+ * phone shape, and its head a date) → labelled date of birth per pack (en, nl,
+ * de; before the locale phone forms and national IDs so no date part is taken
+ * as a phone or ID) → locale phone forms (before BSN takes the subscriber part
+ * of ``040 78703244``) → checksum/rule-backed national IDs (DE IdNr before
+ * BSN, BSN before SSN when both packs are on, US ITIN before SSN; DE USt-IdNr
+ * and NL BTW before BSN, DE/NL passport after) → street + house number per
+ * pack (en, de, nl) → postcode per pack → kenteken when ``nl``.
  *
  * MCP binary content is left unscrubbed (foro-pii ``binaryKey`` parity): on an
  * object with ``type`` of ``image`` or ``audio`` and a string ``data``, that
@@ -149,6 +148,12 @@ function detectorsFor(
     pack.push(phoneInternationalDetector);
   }
   if (langs.includes("en")) {
+    pack.push(nhsDetector);
+  }
+  if (langs.includes("nl")) {
+    pack.push(beNrnDetector);
+  }
+  if (langs.includes("en")) {
     pack.push(dobEnDetector);
   }
   if (langs.includes("nl")) {
@@ -156,12 +161,6 @@ function detectorsFor(
   }
   if (langs.includes("de")) {
     pack.push(dobDeDetector);
-  }
-  if (langs.includes("en")) {
-    pack.push(nhsDetector);
-  }
-  if (langs.includes("nl")) {
-    pack.push(beNrnDetector);
   }
   // National phone forms (trunk ``0`` + area code) before bare-digit IDs, so
   // BSN does not take the subscriber part of ``040 78703244``.

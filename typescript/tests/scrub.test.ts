@@ -105,6 +105,25 @@ describe("scrubText", () => {
     expect(nrn.counts.dob).toBe(0);
   });
 
+  it.each([
+    ["geboren 85.07.30 033.28", ["nl"], "geboren [BSN]"],
+    ["DOB 13-13-1999 DOB 12-12-1999", ["en"], "DOB 13-13-1999 DOB [DOB]"],
+    ["Date Of  Birth: 14/07/1988", ["en"], "Date Of  Birth: [DOB]"],
+    ["Geb.-Datum: 14.07.1988 geb.datum 14-07-1988", ["nl", "de"], "Geb.-Datum: [DOB] geb.datum [DOB]"],
+    ["DOB 23-Apr-90 born May 5 '88 DOB 23 04 1990", ["en"], "DOB [DOB] born [DOB] DOB [DOB]"],
+    ["DOB 1990-Apr-23 DOB 19900423 geb. 23. 04. 1990", ["en", "de"], "DOB [DOB] DOB [DOB] geb. [DOB]"],
+    ["DOB 23\u201304\u20131990 DOB\u202f14\u00a0Jul\u20091988", ["en"], "DOB [DOB] DOB\u202f[DOB]"],
+    ["dob 12345678 dob 19901323 DOB 14-07-1988-5", ["en"], "dob 12345678 dob 19901323 DOB 14-07-1988-5"],
+    ["Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990", ["en"], "Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990"],
+  ] as [string, string[], string][])("labelled date of birth: %s", (text, languages, want) => {
+    expect(scrubText(text, { languages }).text).toBe(want);
+  });
+
+  it("allows at most 24 characters between label and date", () => {
+    expect(scrubText(`DOB${" ".repeat(24)}14-07-1988`).counts.dob).toBe(1);
+    expect(scrubText(`DOB${" ".repeat(25)}14-07-1988`).counts.dob).toBe(0);
+  });
+
   it("masks glued emails as two hits", () => {
     const result = scrubText("a@b.comc@d.com");
     expect(result.text).toBe("[EMAIL][EMAIL]");

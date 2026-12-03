@@ -1220,34 +1220,65 @@ var DOB_MONTHS = [
   "mrz",
   "dez"
 ];
-var DOB_SPACE = String.raw`[ \t\u00a0]{1,3}`;
-var DOB_MONTH = String.raw`(?:${[...DOB_MONTHS].sort((a, b) => b.length - a.length).join("|")})\.?`;
+function ci(word) {
+  return [...word].map((c) => {
+    const upper = c.toUpperCase();
+    if (upper !== c) return `[${c}${upper}]`;
+    return /[.*+?^${}()|[\]\\]/.test(c) ? `\\${c}` : c;
+  }).join("");
+}
+var DOB_SP = String.raw`[ \t${GROUP_SPACES}]`;
+var DOB_SPACES = `${DOB_SP}{1,3}`;
+var DOB_SEP = String.raw`[\-./${GROUP_DASHES}]${DOB_SP}?`;
+var DOB_MONTH = String.raw`(?:${DOB_MONTHS.map(ci).join("|")})\.?`;
+var DOB_ORDINAL = `(?:${["st", "nd", "rd", "th"].map(ci).join("|")})`;
+var DOB_YEAR = String.raw`(?:[0-9]{4}|['’]?[0-9]{2})`;
 var DOB_DATE = [
-  String.raw`[0-9]{4}[-./][0-9]{1,2}[-./][0-9]{1,2}`,
-  String.raw`[0-9]{1,2}[-./][0-9]{1,2}[-./](?:[0-9]{4}|[0-9]{2})`,
-  String.raw`[0-9]{1,2}(?:\.|st|nd|rd|th)?${DOB_SPACE}(?:of${DOB_SPACE})?${DOB_MONTH},?${DOB_SPACE}[0-9]{4}`,
-  String.raw`${DOB_MONTH}${DOB_SPACE}[0-9]{1,2}(?:st|nd|rd|th)?,?${DOB_SPACE}[0-9]{4}`
+  String.raw`[0-9]{4}${DOB_SEP}[0-9]{1,2}${DOB_SEP}[0-9]{1,2}`,
+  String.raw`[0-9]{4}${DOB_SEP}${DOB_MONTH}${DOB_SEP}[0-9]{1,2}`,
+  String.raw`[0-9]{1,2}${DOB_SEP}[0-9]{1,2}${DOB_SEP}(?:[0-9]{4}|[0-9]{2})`,
+  String.raw`[0-9]{1,2}${DOB_SP}[0-9]{1,2}${DOB_SP}[0-9]{4}`,
+  String.raw`[0-9]{1,2}(?:\.|${DOB_ORDINAL})?(?:${DOB_SPACES}(?:${ci("of")}${DOB_SPACES})?|${DOB_SEP})` + String.raw`${DOB_MONTH}(?:,?${DOB_SPACES}|${DOB_SEP})${DOB_YEAR}`,
+  String.raw`${DOB_MONTH}${DOB_SPACES}[0-9]{1,2}${DOB_ORDINAL}?,?${DOB_SPACES}${DOB_YEAR}`,
+  String.raw`[0-9]{8}`
 ].join("|");
+var DOB_GAP = String.raw`[ \t${GROUP_SPACES}:=|"'${GROUP_DASHES}\-]{0,24}`;
+var DOB_WORD_SEP = String.raw`[ _\t${GROUP_SPACES}\-]{0,3}`;
 function dobRe(labels) {
-  return new RegExp(String.raw`(?:${labels})[ \t\u00a0:=|"'\-]{0,6}(${DOB_DATE})`, "giu");
+  return new RegExp(`(?:${labels})${DOB_GAP}(${DOB_DATE})`, "gu");
 }
 var DOB_EN_RE = dobRe(
-  String.raw`d\.o\.b\.?|dob|date[ _\-]?of[ _\-]?birth|birth[ _\-]?date|born(?:${DOB_SPACE}on)?`
+  String.raw`${ci("d.o.b")}\.?|${ci("dob")}` + `|${ci("date")}${DOB_WORD_SEP}${ci("of")}${DOB_WORD_SEP}${ci("birth")}|${ci("birth")}${DOB_WORD_SEP}${ci("date")}|${ci("born")}(?:${DOB_SPACES}${ci("on")})?`
 );
-var DOB_NL_RE = dobRe(String.raw`geboren(?:${DOB_SPACE}op)?|geboortedatum|geb\.`);
-var DOB_DE_RE = dobRe(String.raw`geboren(?:${DOB_SPACE}am)?|geburtsdatum|geb\.`);
+var DOB_NL_RE = dobRe(
+  `${ci("geboren")}(?:${DOB_SPACES}${ci("op")})?|${ci("geboortedatum")}|${ci("geb.")}(?:-?${ci("datum")})?`
+);
+var DOB_DE_RE = dobRe(
+  `${ci("geboren")}(?:${DOB_SPACES}${ci("am")})?|${ci("geburtsdatum")}|${ci("geb.")}(?:-?${ci("datum")})?`
+);
+function dobDayMonthOk(first, second) {
+  return first >= 1 && first <= 31 && second >= 1 && second <= 31 && Math.min(first, second) <= 12;
+}
 function dobDateValid(date) {
   const runs = date.match(/[0-9]+/g);
   const numbers = runs.map(Number);
-  if (numbers.length === 2) {
-    return numbers[0] >= 1 && numbers[0] <= 31;
+  if (runs.length === 1) {
+    const d = runs[0];
+    const month = Number(d.slice(4, 6));
+    const day = Number(d.slice(6));
+    const yearFirst = month >= 1 && month <= 12 && day >= 1 && day <= 31;
+    return yearFirst || dobDayMonthOk(Number(d.slice(0, 2)), Number(d.slice(2, 4)));
+  }
+  if (runs.length === 2) {
+    const day = Number(runs.find((r) => r.length <= 2));
+    return day >= 1 && day <= 31;
   }
   if (runs[0].length === 4) {
     return numbers[1] >= 1 && numbers[1] <= 12 && numbers[2] >= 1 && numbers[2] <= 31;
   }
-  const [first, second] = [numbers[0], numbers[1]];
-  return first >= 1 && first <= 31 && second >= 1 && second <= 31 && Math.min(first, second) <= 12;
+  return dobDayMonthOk(numbers[0], numbers[1]);
 }
+var DOB_TAIL_SEP_RE = new RegExp(`[\\-./${GROUP_DASHES}]`, "u");
 function dobBoundsOk(text, start, end) {
   if (start > 0 && /[A-Za-z0-9]/.test(text[start - 1])) {
     return false;
@@ -1255,7 +1286,7 @@ function dobBoundsOk(text, start, end) {
   if (isAsciiDigit(text[end])) {
     return false;
   }
-  return !("-./".includes(text[end] ?? "x") && isAsciiDigit(text[end + 1]));
+  return !(DOB_TAIL_SEP_RE.test(text[end] ?? "") && isAsciiDigit(text[end + 1]));
 }
 function makeDobDetector(pattern) {
   return {
@@ -1400,6 +1431,12 @@ function detectorsFor(languages) {
     pack.push(phoneInternationalDetector);
   }
   if (langs.includes("en")) {
+    pack.push(nhsDetector);
+  }
+  if (langs.includes("nl")) {
+    pack.push(beNrnDetector);
+  }
+  if (langs.includes("en")) {
     pack.push(dobEnDetector);
   }
   if (langs.includes("nl")) {
@@ -1407,12 +1444,6 @@ function detectorsFor(languages) {
   }
   if (langs.includes("de")) {
     pack.push(dobDeDetector);
-  }
-  if (langs.includes("en")) {
-    pack.push(nhsDetector);
-  }
-  if (langs.includes("nl")) {
-    pack.push(beNrnDetector);
   }
   if (langs.includes("nl")) {
     pack.push(phoneNlDetector);
