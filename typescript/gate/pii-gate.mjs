@@ -181,13 +181,14 @@ var UNSPACED_SCRIPTS = String.raw`\u0e00-\u0eff\u0f00-\u0fff\u1000-\u109f\u1100-
 var UNSPACED_CHAR_RE = new RegExp(`[${UNSPACED_SCRIPTS}]`, "u");
 var EMAIL_LOCAL_CLASS = String.raw`[\p{L}\p{N}_.%+\-]`;
 var EMAIL_LOCAL = `${EMAIL_LOCAL_CLASS}{1,64}`;
+var EMAIL_AT = "(?:@|%40)";
 var EMAIL_TLD = String.raw`(?:(?:(?![${UNSPACED_SCRIPTS}])[\p{L}\p{Nl}\p{No}]){2,24}|(?:(?=[${UNSPACED_SCRIPTS}])[\p{L}\p{Nl}\p{No}]){2,24})`;
 var EMAIL_RE = new RegExp(
-  String.raw`${EMAIL_LOCAL}@[\p{L}\p{N}\-]{1,63}(?:\.[\p{L}\p{N}\-]{1,63})*\.${EMAIL_TLD}(?!@)`,
+  String.raw`${EMAIL_LOCAL}${EMAIL_AT}[\p{L}\p{N}\-]{1,63}(?:\.[\p{L}\p{N}\-]{1,63})*\.${EMAIL_TLD}(?!@)`,
   "gu"
 );
 var EMAIL_NEXT_PII_RE = new RegExp(
-  String.raw`^(?:[A-Za-z]{2}\d{2}[A-Za-z0-9]|\d{13,19}|\d{3}[- ./]?\d{2}[- ./]?\d{4}|\d{3}[ .]\d{3}[ .]\d{3}|\d{8,9}(?!\d)|(?:\d{1,3}\.){3}\d{1,3}|\d{1,3}\.\d{3,8}|[0-9A-Fa-f]{2}([-:/.])[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{3,4}:|::)|${EMAIL_LOCAL}@|[+0]\d)`,
+  String.raw`^(?:[A-Za-z]{2}\d{2}[A-Za-z0-9]|\d{13,19}|\d{3}[- ./]?\d{2}[- ./]?\d{4}|\d{3}[ .]\d{3}[ .]\d{3}|\d{8,9}(?!\d)|(?:\d{1,3}\.){3}\d{1,3}|\d{1,3}\.\d{3,8}|[0-9A-Fa-f]{2}([-:/.])[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{3,4}:|::)|${EMAIL_LOCAL}${EMAIL_AT}|[+0]\d)`,
   "u"
 );
 function insideSurrogatePair(text, i) {
@@ -231,12 +232,16 @@ function emailShouldPeel(text, start, end) {
   return false;
 }
 var EMAIL_DOMAIN_RUN_RE = /[\p{L}\p{N}.\-]*/uy;
+var EMAIL_AT_RE = new RegExp(EMAIL_AT, "g");
 var EMAIL_LOCAL_CHAR_RE = new RegExp(EMAIL_LOCAL_CLASS, "u");
 var EMAIL_STICKY_RE = new RegExp(EMAIL_RE.source, "uy");
 function findEmail(text, pos) {
   let dot = -1;
-  for (let at = text.indexOf("@", pos); at !== -1; at = text.indexOf("@", at + 1)) {
-    EMAIL_DOMAIN_RUN_RE.lastIndex = at + 1;
+  EMAIL_AT_RE.lastIndex = pos;
+  for (let sep = EMAIL_AT_RE.exec(text); sep !== null; sep = EMAIL_AT_RE.exec(text)) {
+    const at = sep.index;
+    EMAIL_AT_RE.lastIndex = at + 1;
+    EMAIL_DOMAIN_RUN_RE.lastIndex = at + sep[0].length;
     EMAIL_DOMAIN_RUN_RE.exec(text);
     const runEnd = EMAIL_DOMAIN_RUN_RE.lastIndex;
     if (dot !== Infinity && dot <= at) {
@@ -967,7 +972,7 @@ function digitCount(text) {
 var PHONE_SEP_EXTRA = GROUP_SPACES + GROUP_DASHES;
 var PHONE_INTERNATIONAL_SEPS = String.raw` .()\-${PHONE_SEP_EXTRA}`;
 var PHONE_INTERNATIONAL_RE = new RegExp(
-  String.raw`(?<![\w+])(?:\+|00)\d[\d${PHONE_INTERNATIONAL_SEPS}]{6,20}\d`,
+  String.raw`(?<![\w+])(?:\+|00|%2[Bb])\d(?:[\d${PHONE_INTERNATIONAL_SEPS}]|%20){6,20}\d`,
   "g"
 );
 var PHONE_INTERNATIONAL_SEP_RE = new RegExp(`[${PHONE_INTERNATIONAL_SEPS}]`);
@@ -978,10 +983,21 @@ function phoneInternationalEnd(text, start) {
   const isSep = (k) => k < text.length && PHONE_INTERNATIONAL_SEP_RE.test(text[k]);
   let end = start;
   let digits = 0;
-  let i = text.startsWith("00", start) ? start + 2 : text[start] === "+" ? start + 1 : start;
+  let i = start;
+  if (text.startsWith("00", start)) {
+    i += 2;
+  } else if (text.startsWith("%2B", start) || text.startsWith("%2b", start)) {
+    i += 3;
+  } else if (text[start] === "+") {
+    i += 1;
+  }
   while (i < text.length) {
     if (isSep(i)) {
       i += 1;
+      continue;
+    }
+    if (text.startsWith("%20", i)) {
+      i += 3;
       continue;
     }
     if (!isAsciiDigit(text[i])) {

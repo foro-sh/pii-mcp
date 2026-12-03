@@ -36,6 +36,26 @@ class TestEmail:
         result = scrub_text("ping @octocat about this")
         assert result["found"] is False
 
+    def test_masks_percent_encoded_at(self) -> None:
+        result = scrub_text("account?email=klant%40example.nl&ref=abc123")
+        assert result["text"] == "account?email=[EMAIL]&ref=abc123"
+        assert result["counts"]["email"] == 1
+
+    def test_masks_percent_encoded_plus_tag(self) -> None:
+        result = scrub_text("cb?to=john%2Btag%40mail.example.org&x=1")
+        assert result["text"] == "cb?to=[EMAIL]&x=1"
+
+    def test_percent_encoded_at_needs_local_part_and_domain(self) -> None:
+        text = "sig=abc%40def&x=%40example.com&y=a%40b.c"
+        result = scrub_text(text)
+        assert result["text"] == text
+        assert result["counts"]["email"] == 0
+
+    def test_tld_glued_to_encoded_address_is_peeled(self) -> None:
+        result = scrub_text("ada@example.comjan%40example.nl")
+        assert result["text"] == "[EMAIL][EMAIL]"
+        assert result["counts"]["email"] == 2
+
     def test_redos_bounded_local_part(self) -> None:
         text = "x" * 999_970 + " contact ada@example.com now"
         start = time.perf_counter()
@@ -665,6 +685,24 @@ class TestPhone:
     def test_masks_00_prefix(self) -> None:
         result = scrub_text("call 0031612345678 now")
         assert result["text"] == "call [PHONE] now"
+
+    def test_masks_percent_encoded_plus(self) -> None:
+        result = scrub_text("phone=%2B31612345678&ref=abc123", languages=["en"])
+        assert result["text"] == "phone=[PHONE]&ref=abc123"
+        assert result["counts"]["phone"] == 1
+
+    def test_masks_percent_encoded_spaces(self) -> None:
+        result = scrub_text("p=%2b44%2020%207946%200958&y=1 or +31%206%2012345678")
+        assert result["text"] == "p=[PHONE]&y=1 or [PHONE]"
+        assert result["counts"]["phone"] == 2
+
+    def test_percent_encoded_plus_inside_token_ignored(self) -> None:
+        text = "sig=Zm9v%2B12345678901%2Fabc"
+        assert scrub_text(text, languages=["en"])["text"] == text
+
+    def test_percent_encoded_plus_needs_eight_digits(self) -> None:
+        text = "p=%2B31%20612%2034"
+        assert scrub_text(text, languages=["en"])["text"] == text
 
     def test_masks_dutch_national(self) -> None:
         result = scrub_text("reach 06 12345678 or 0612345678")

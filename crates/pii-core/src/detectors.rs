@@ -224,6 +224,9 @@ const UNSPACED_RANGES: [(char, char); 13] = [
 ];
 /// Email local part (1–64 chars): Unicode letters / digits plus ``_.%+-``.
 const EMAIL_LOCAL: &str = r"[\p{L}\p{N}_.%+\-]{1,64}";
+/// The ``@``, or its percent-encoded ``%40`` (a query string or redirect
+/// URL); the whole encoded address is masked.
+const EMAIL_AT: &str = "(?:@|%40)";
 
 pub(crate) fn is_unspaced_script(c: char) -> bool {
     UNSPACED_RANGES.iter().any(|&(lo, hi)| (lo..=hi).contains(&c))
@@ -246,7 +249,7 @@ fn unspaced_class() -> String {
 fn email_pattern() -> String {
     let unspaced = unspaced_class();
     format!(
-        r"{EMAIL_LOCAL}@[\p{{L}}\p{{N}}-]{{1,63}}(?:\.[\p{{L}}\p{{N}}-]{{1,63}})*\.(?:[[\p{{L}}\p{{Nl}}\p{{No}}]--{unspaced}]{{2,24}}|[[\p{{L}}\p{{Nl}}\p{{No}}]&&{unspaced}]{{2,24}})"
+        r"{EMAIL_LOCAL}{EMAIL_AT}[\p{{L}}\p{{N}}-]{{1,63}}(?:\.[\p{{L}}\p{{N}}-]{{1,63}})*\.(?:[[\p{{L}}\p{{Nl}}\p{{No}}]--{unspaced}]{{2,24}}|[[\p{{L}}\p{{Nl}}\p{{No}}]&&{unspaced}]{{2,24}})"
     )
 }
 
@@ -299,7 +302,7 @@ fn email_next_pii_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(&format!(
-            r"^(?:[A-Za-z]{{2}}\d{{2}}[A-Za-z0-9]|\d{{13,19}}|\d{{3}}[- ./]?\d{{2}}[- ./]?\d{{4}}|\d{{3}}[ .]\d{{3}}[ .]\d{{3}}|(?:\d{{1,3}}\.){{3}}\d{{1,3}}|\d{{1,3}}\.\d{{3,8}}|[0-9A-Fa-f]{{2}}([-:/.])[0-9A-Fa-f]{{2}}|(?:[0-9A-Fa-f]{{3,4}}:|::)|{EMAIL_LOCAL}@|[+0]\d)",
+            r"^(?:[A-Za-z]{{2}}\d{{2}}[A-Za-z0-9]|\d{{13,19}}|\d{{3}}[- ./]?\d{{2}}[- ./]?\d{{4}}|\d{{3}}[ .]\d{{3}}[ .]\d{{3}}|(?:\d{{1,3}}\.){{3}}\d{{1,3}}|\d{{1,3}}\.\d{{3,8}}|[0-9A-Fa-f]{{2}}([-:/.])[0-9A-Fa-f]{{2}}|(?:[0-9A-Fa-f]{{3,4}}:|::)|{EMAIL_LOCAL}{EMAIL_AT}|[+0]\d)",
         ))
         .unwrap()
     })
@@ -1680,7 +1683,7 @@ fn phone_international_re() -> &'static Regex {
             .collect();
         let phone_sep_extra = phone_sep_extra();
         Regex::new(&format!(
-            r"(?:\+|00)\d[\d{ascii}{phone_sep_extra}]{{6,20}}\d"
+            r"(?:\+|00|%2[Bb])\d(?:[\d{ascii}{phone_sep_extra}]|%20){{6,20}}\d"
         ))
         .unwrap()
     })
@@ -1707,11 +1710,14 @@ fn is_decimal(c: char) -> bool {
 /// digits, not counting a ``00`` prefix or a ``(0)`` trunk. Past 15 digits it
 /// holds more than one number (``… 1234567 (06) 12345678``,
 /// ``… 0958 - 020 7946 …``); no split point is reliable, and any tail left out
-/// could be a subscriber part, so the whole run is masked.
+/// could be a subscriber part, so the whole run is masked. In a URL the ``+``
+/// and the spaces arrive percent-encoded, as ``%2B`` and ``%20``.
 fn phone_international_end(text: &str, start: usize) -> usize {
     let rest = &text[start..];
     let mut i = if rest.starts_with("00") {
         2
+    } else if rest.starts_with("%2B") || rest.starts_with("%2b") {
+        3
     } else {
         usize::from(rest.starts_with('+'))
     };
@@ -1722,6 +1728,11 @@ fn phone_international_end(text: &str, start: usize) -> usize {
         if is_phone_international_sep(c) {
             prev = c;
             i += c.len_utf8();
+            continue;
+        }
+        if rest[i..].starts_with("%20") {
+            prev = ' ';
+            i += 3;
             continue;
         }
         if !is_decimal(c) {

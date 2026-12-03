@@ -363,6 +363,9 @@ const UNSPACED_CHAR_RE = new RegExp(`[${UNSPACED_SCRIPTS}]`, "u");
 // One local-part char class, shared with ``findEmail``'s backward walk.
 const EMAIL_LOCAL_CLASS = String.raw`[\p{L}\p{N}_.%+\-]`;
 const EMAIL_LOCAL = `${EMAIL_LOCAL_CLASS}{1,64}`;
+// The ``@``, or its percent-encoded ``%40`` (a query string or redirect URL);
+// the whole encoded address is masked.
+const EMAIL_AT = "(?:@|%40)";
 // TLD chars are Python's ``[^\W\d_]``: letters plus letter-like / other
 // numerics (``Ⅻ``, ``²``), so every backend masks the same span.
 const EMAIL_TLD = String.raw`(?:(?:(?![${UNSPACED_SCRIPTS}])[\p{L}\p{Nl}\p{No}]){2,24}|(?:(?=[${UNSPACED_SCRIPTS}])[\p{L}\p{Nl}\p{No}]){2,24})`;
@@ -370,12 +373,12 @@ const EMAIL_TLD = String.raw`(?:(?:(?![${UNSPACED_SCRIPTS}])[\p{L}\p{Nl}\p{No}])
 // Letters and digits are Unicode (EAI / IDN: ``josé@example.com``,
 // ``ada@münchen.de``), matching Python's ``\w`` / ``[^\W_]``.
 const EMAIL_RE = new RegExp(
-  String.raw`${EMAIL_LOCAL}@[\p{L}\p{N}\-]{1,63}(?:\.[\p{L}\p{N}\-]{1,63})*\.${EMAIL_TLD}(?!@)`,
+  String.raw`${EMAIL_LOCAL}${EMAIL_AT}[\p{L}\p{N}\-]{1,63}(?:\.[\p{L}\p{N}\-]{1,63})*\.${EMAIL_TLD}(?!@)`,
   "gu",
 );
 
 const EMAIL_NEXT_PII_RE = new RegExp(
-  String.raw`^(?:[A-Za-z]{2}\d{2}[A-Za-z0-9]|\d{13,19}|\d{3}[- ./]?\d{2}[- ./]?\d{4}|\d{3}[ .]\d{3}[ .]\d{3}|\d{8,9}(?!\d)|(?:\d{1,3}\.){3}\d{1,3}|\d{1,3}\.\d{3,8}|[0-9A-Fa-f]{2}([-:/.])[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{3,4}:|::)|${EMAIL_LOCAL}@|[+0]\d)`,
+  String.raw`^(?:[A-Za-z]{2}\d{2}[A-Za-z0-9]|\d{13,19}|\d{3}[- ./]?\d{2}[- ./]?\d{4}|\d{3}[ .]\d{3}[ .]\d{3}|\d{8,9}(?!\d)|(?:\d{1,3}\.){3}\d{1,3}|\d{1,3}\.\d{3,8}|[0-9A-Fa-f]{2}([-:/.])[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{3,4}:|::)|${EMAIL_LOCAL}${EMAIL_AT}|[+0]\d)`,
   "u",
 );
 
@@ -433,6 +436,7 @@ function emailShouldPeel(text: string, start: number, end: number): boolean {
 
 const EMAIL_DOMAIN_RUN_RE = /[\p{L}\p{N}.\-]*/uy;
 
+const EMAIL_AT_RE = new RegExp(EMAIL_AT, "g");
 const EMAIL_LOCAL_CHAR_RE = new RegExp(EMAIL_LOCAL_CLASS, "u");
 const EMAIL_STICKY_RE = new RegExp(EMAIL_RE.source, "uy");
 
@@ -444,11 +448,19 @@ const EMAIL_STICKY_RE = new RegExp(EMAIL_RE.source, "uy");
  * earlier ``@``), and whether it matches depends only on the domain after the
  * ``@``. Taking the ``@``s in order keeps the whole-text search result, since
  * a match for one ``@`` starts before any match for the next.
+ *
+ * A percent-encoded ``%40`` stands for ``@`` throughout. Its characters are
+ * local-part characters, so the walk back from one may cross an earlier
+ * ``%40``; the regex then needs a valid local part and domain on either side
+ * of whichever one it takes.
  */
 function findEmail(text: string, pos: number): [number, number] | null {
   let dot = -1;
-  for (let at = text.indexOf("@", pos); at !== -1; at = text.indexOf("@", at + 1)) {
-    EMAIL_DOMAIN_RUN_RE.lastIndex = at + 1;
+  EMAIL_AT_RE.lastIndex = pos;
+  for (let sep = EMAIL_AT_RE.exec(text); sep !== null; sep = EMAIL_AT_RE.exec(text)) {
+    const at = sep.index;
+    EMAIL_AT_RE.lastIndex = at + 1;
+    EMAIL_DOMAIN_RUN_RE.lastIndex = at + sep[0].length;
     EMAIL_DOMAIN_RUN_RE.exec(text);
     const runEnd = EMAIL_DOMAIN_RUN_RE.lastIndex;
     // No dot in the domain run: no TLD, so no address at this ``@``. The next
@@ -1417,7 +1429,7 @@ const PHONE_SEP_EXTRA = GROUP_SPACES + GROUP_DASHES;
 // Separators the international pattern and its rescan both accept.
 const PHONE_INTERNATIONAL_SEPS = String.raw` .()\-${PHONE_SEP_EXTRA}`;
 const PHONE_INTERNATIONAL_RE = new RegExp(
-  String.raw`(?<![\w+])(?:\+|00)\d[\d${PHONE_INTERNATIONAL_SEPS}]{6,20}\d`,
+  String.raw`(?<![\w+])(?:\+|00|%2[Bb])\d(?:[\d${PHONE_INTERNATIONAL_SEPS}]|%20){6,20}\d`,
   "g",
 );
 
@@ -1435,18 +1447,30 @@ function isAsciiDigit(ch: string | undefined): boolean {
  * digits, not counting a ``00`` prefix or a ``(0)`` trunk. Past 15
  * digits it holds more than one number (``… 1234567 (06) 12345678``,
  * ``… 0958 - 020 7946 …``); no split point is reliable, and any tail left out
- * could be a subscriber part, so the whole run is masked. Digits are ASCII,
- * as JS ``\d`` is.
+ * could be a subscriber part, so the whole run is masked. In a URL the ``+``
+ * and the spaces arrive percent-encoded, as ``%2B`` and ``%20``. Digits are
+ * ASCII, as JS ``\d`` is.
  */
 function phoneInternationalEnd(text: string, start: number): number {
   const isSep = (k: number) =>
     k < text.length && PHONE_INTERNATIONAL_SEP_RE.test(text[k]!);
   let end = start;
   let digits = 0;
-  let i = text.startsWith("00", start) ? start + 2 : text[start] === "+" ? start + 1 : start;
+  let i = start;
+  if (text.startsWith("00", start)) {
+    i += 2;
+  } else if (text.startsWith("%2B", start) || text.startsWith("%2b", start)) {
+    i += 3;
+  } else if (text[start] === "+") {
+    i += 1;
+  }
   while (i < text.length) {
     if (isSep(i)) {
       i += 1;
+      continue;
+    }
+    if (text.startsWith("%20", i)) {
+      i += 3;
       continue;
     }
     if (!isAsciiDigit(text[i])) {

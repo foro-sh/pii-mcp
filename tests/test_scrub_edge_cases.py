@@ -258,12 +258,6 @@ class TestPartialOrMissedEmail:
         assert result["text"] == "[EMAIL][EMAIL]"
         assert result["counts"]["email"] == 2
 
-    def test_url_encoded_at_missed(self) -> None:
-        text = "ada%40example.com"
-        result = scrub_text(text)
-        assert result["text"] == text
-        assert result["counts"]["email"] == 0
-
     def test_html_entity_at_missed(self) -> None:
         text = "ada&#64;example.com"
         result = scrub_text(text)

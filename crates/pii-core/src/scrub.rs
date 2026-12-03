@@ -762,6 +762,34 @@ mod tests {
     }
 
     #[test]
+    fn masks_percent_encoded_email_and_phone() {
+        let r = scrub_text(
+            "account?email=klant%40example.nl&phone=%2B31612345678&ref=abc123",
+            None,
+            true,
+        )
+        .unwrap();
+        assert_eq!(r.text, "account?email=[EMAIL]&phone=[PHONE]&ref=abc123");
+        assert_eq!(r.counts["email"], 1);
+        assert_eq!(r.counts["phone"], 1);
+        let spaced = scrub_text("p=%2b44%2020%207946%200958&y=1", None, true).unwrap();
+        assert_eq!(spaced.text, "p=[PHONE]&y=1");
+        let glued = scrub_text("ada@example.comjan%40example.nl", None, true).unwrap();
+        assert_eq!(glued.text, "[EMAIL][EMAIL]");
+    }
+
+    #[test]
+    fn leaves_percent_escapes_without_an_address_or_number() {
+        for text in [
+            "sig=abc%40def&x=%40example.com&y=a%40b.c",
+            "sig=Zm9v%2B12345678901%2Fabc",
+            "p=%2B31%20612%2034",
+        ] {
+            assert_eq!(scrub_text(text, None, true).unwrap().text, text);
+        }
+    }
+
+    #[test]
     fn email_tld_does_not_eat_iban() {
         let r = scrub_text("ada@example.comNL91ABNA0417164300", None, true).unwrap();
         assert_eq!(r.text, "[EMAIL][IBAN]");

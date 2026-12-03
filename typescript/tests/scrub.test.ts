@@ -82,6 +82,29 @@ describe("scrubText", () => {
     expect(result.counts.email).toBe(2);
   });
 
+  it("masks a percent-encoded email and phone in a URL", () => {
+    const result = scrubText(
+      "https://shop.example.nl/account?email=klant%40example.nl&phone=%2B31612345678&ref=abc123",
+    );
+    expect(result.text).toBe(
+      "https://shop.example.nl/account?email=[EMAIL]&phone=[PHONE]&ref=abc123",
+    );
+    expect(result.counts.email).toBe(1);
+    expect(result.counts.phone).toBe(1);
+    expect(scrubText("p=%2b44%2020%207946%200958&y=1").text).toBe("p=[PHONE]&y=1");
+    expect(scrubText("ada@example.comjan%40example.nl").text).toBe("[EMAIL][EMAIL]");
+  });
+
+  it("leaves %40 and %2B without a full address or number around them", () => {
+    for (const text of [
+      "sig=abc%40def&x=%40example.com&y=a%40b.c",
+      "sig=Zm9v%2B12345678901%2Fabc",
+      "p=%2B31%20612%2034",
+    ]) {
+      expect(scrubText(text).text).toBe(text);
+    }
+  });
+
   it("masks dotted cards, mapped IPs, spaced VAT, and lowercase plates", () => {
     expect(scrubText("card 4111.1111.1111.1111").text).toBe("card [CREDIT_CARD]");
     expect(scrubText("peer ::ffff:192.0.2.1 ok").text).toBe("peer [IP] ok");
