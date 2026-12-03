@@ -471,7 +471,8 @@ const EMAIL_STICKY_RE = new RegExp(EMAIL_RE.source, "uy");
  * a match for one ``@`` starts before any match for the next.
  *
  * A percent-encoded ``%40`` stands for ``@`` throughout. The local part starts
- * after the last ``%40`` before the separator being tried, but the regex may
+ * after the last stop ``emailLocalStart`` finds before the separator being
+ * tried (an encoded delimiter such as ``%20`` or ``%40``), but the regex may
  * still run past that separator to a later one
  * (``jan%40example.nl@relay.example.org`` is one hit). The local part is lazy,
  * so it ends at the first ``%40`` that has a domain after it and a list of
@@ -1453,7 +1454,7 @@ const PHONE_SEP_EXTRA = GROUP_SPACES + GROUP_DASHES;
 // Separators the international pattern and its rescan both accept.
 const PHONE_INTERNATIONAL_SEPS = String.raw` .()\-${PHONE_SEP_EXTRA}`;
 const PHONE_INTERNATIONAL_RE = new RegExp(
-  String.raw`(?:(?<![\w+])(?:\+|00|%2[Bb])|(?<=%[0-9A-Fa-f]{2}|\+)(?:00|%2[Bb]))\d(?:[\d${PHONE_INTERNATIONAL_SEPS}+]|%2[089]){6,20}\d`,
+  String.raw`(?:(?<![\w+])(?:\+|00|%2[Bb])|(?<=%[0-9A-Fa-f]{2})(?:\+|00|%2[Bb])|(?<=\+)(?:00|%2[Bb]))\d(?:[\d${PHONE_INTERNATIONAL_SEPS}+]|%2[089]){6,20}\d`,
   "g",
 );
 
@@ -1476,8 +1477,9 @@ function isAsciiDigit(ch: string | undefined): boolean {
  *
  * In a URL the number arrives percent-encoded: ``%2B`` for the ``+``, and
  * ``%20``, ``%28``, ``%29`` for a space and the trunk parentheses. A ``%2B``
- * or ``00`` prefix may follow another escape (``%3D%2B31…``) or a
- * form-encoded space (``op+%2B31…``). Form encoding writes a space as ``+``,
+ * or ``00`` prefix, or a literal ``+``, may follow another escape
+ * (``%3D%2B31…``, ``%20+31…`` as WHATWG URLs and ``encodeURI`` write it), and
+ * an encoded prefix may follow a form-encoded space (``op+%2B31…``). Form encoding writes a space as ``+``,
  * which separates groups after a ``%2B`` or ``00`` prefix, not after a
  * literal ``+``.
  */

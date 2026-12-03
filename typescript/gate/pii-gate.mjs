@@ -984,7 +984,7 @@ function digitCount(text) {
 var PHONE_SEP_EXTRA = GROUP_SPACES + GROUP_DASHES;
 var PHONE_INTERNATIONAL_SEPS = String.raw` .()\-${PHONE_SEP_EXTRA}`;
 var PHONE_INTERNATIONAL_RE = new RegExp(
-  String.raw`(?:(?<![\w+])(?:\+|00|%2[Bb])|(?<=%[0-9A-Fa-f]{2}|\+)(?:00|%2[Bb]))\d(?:[\d${PHONE_INTERNATIONAL_SEPS}+]|%2[089]){6,20}\d`,
+  String.raw`(?:(?<![\w+])(?:\+|00|%2[Bb])|(?<=%[0-9A-Fa-f]{2})(?:\+|00|%2[Bb])|(?<=\+)(?:00|%2[Bb]))\d(?:[\d${PHONE_INTERNATIONAL_SEPS}+]|%2[089]){6,20}\d`,
   "g"
 );
 var PHONE_INTERNATIONAL_SEP_RE = new RegExp(`[${PHONE_INTERNATIONAL_SEPS}]`);

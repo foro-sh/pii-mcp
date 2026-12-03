@@ -429,9 +429,10 @@ def _find_email(text: str, pos: int) -> re.Match[str] | None:
     before any match for the next.
 
     A percent-encoded ``%40`` (a query string or redirect URL) stands for
-    ``@`` throughout. The local part starts after the last ``%40`` before
-    the separator being tried, but the regex may still run past that
-    separator to a later one (``jan%40example.nl@relay.example.org`` is one
+    ``@`` throughout. The local part starts after the last stop
+    ``_email_local_start`` finds before the separator being tried (an encoded
+    delimiter such as ``%20`` or ``%40``), but the regex may still run past
+    that separator to a later one (``jan%40example.nl@relay.example.org`` is one
     hit). The local part is lazy, so it ends at the first ``%40`` that has a
     domain after it and a list of encoded addresses stays one hit per
     address."""
@@ -1344,7 +1345,7 @@ _PHONE_SEP_EXTRA = _GROUP_SPACES + _GROUP_DASHES
 _PHONE_INTERNATIONAL_SEP_CHARS = " .()-" + _PHONE_SEP_EXTRA
 PHONE_INTERNATIONAL_RE = re.compile(
     r"(?:(?<![\w+])(?:\+|00|%2[Bb])"
-    r"|(?:(?<=%[0-9A-Fa-f]{2})|(?<=\+))(?:00|%2[Bb]))\d"
+    r"|(?<=%[0-9A-Fa-f]{2})(?:\+|00|%2[Bb])|(?<=\+)(?:00|%2[Bb]))\d"
     rf"(?:[\d{re.escape(_PHONE_INTERNATIONAL_SEP_CHARS)}+]|%2[089]){{6,20}}\d"
 )
 _PHONE_INTERNATIONAL_SEPS = frozenset(_PHONE_INTERNATIONAL_SEP_CHARS)
@@ -1363,8 +1364,9 @@ def _phone_international_end(text: str, start: int, _end: int) -> int:
 
     In a URL the number arrives percent-encoded: ``%2B`` for the ``+``, and
     ``%20``, ``%28``, ``%29`` for a space and the trunk parentheses. A
-    ``%2B`` or ``00`` prefix may follow another escape (``%3D%2B31…``) or a
-    form-encoded space (``op+%2B31…``). Form encoding writes a space as
+    ``+``, ``%2B`` or ``00`` prefix may follow another escape (``%3D%2B31…``,
+    ``%20+31…`` as WHATWG URLs and ``encodeURI`` write it), and an encoded
+    prefix may follow a form-encoded space (``op+%2B31…``). Form encoding writes a space as
     ``+``, which separates groups after a ``%2B`` or ``00`` prefix, not after
     a literal ``+``.
     """

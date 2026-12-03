@@ -124,6 +124,10 @@ describe("scrubText", () => {
       "q=Neem+contact+op+met+[EMAIL]+graag",
     ],
     [
+      "https://x.nl/cb?msg=Bel%20me%20op%20+31%206%2012345678 q=%3D+31612345678",
+      "https://x.nl/cb?msg=Bel%20me%20op%20[PHONE] q=%3D[PHONE]",
+    ],
+    [
       "%2C-%40_.nl-@x.comx",
       "%2C-%40[EMAIL]",
     ],

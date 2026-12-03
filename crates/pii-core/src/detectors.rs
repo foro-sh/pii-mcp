@@ -1733,17 +1733,19 @@ fn phone_left_ok(text: &str, start: usize) -> bool {
     !(is_word_char(prev) || prev == '+')
 }
 
-/// A ``%2B`` or ``00`` prefix at ``start`` right after another escape
-/// (``%3D%2B31…``) or a form-encoded space (``op+%2B31…``).
+/// A ``+``, ``%2B`` or ``00`` prefix at ``start`` right after another escape
+/// (``%3D%2B31…``, ``%20+31…``), or an encoded prefix after a form-encoded
+/// space (``op+%2B31…``).
 fn follows_url_delimiter(text: &str, start: usize) -> bool {
     let bytes = text.as_bytes();
     let rest = &text[start..];
-    (rest.starts_with("%2B") || rest.starts_with("%2b") || rest.starts_with("00"))
-        && ((start >= 1 && bytes[start - 1] == b'+')
-            || (start >= 3
-                && bytes[start - 3] == b'%'
-                && bytes[start - 2].is_ascii_hexdigit()
-                && bytes[start - 1].is_ascii_hexdigit()))
+    let encoded = rest.starts_with("%2B") || rest.starts_with("%2b") || rest.starts_with("00");
+    let after_escape = start >= 3
+        && bytes[start - 3] == b'%'
+        && bytes[start - 2].is_ascii_hexdigit()
+        && bytes[start - 1].is_ascii_hexdigit();
+    (encoded && (after_escape || (start >= 1 && bytes[start - 1] == b'+')))
+        || (rest.starts_with('+') && after_escape)
 }
 
 /// Rich text / PDFs put nbsp, thin / narrow nbsp, or a unicode dash between

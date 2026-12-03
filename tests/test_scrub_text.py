@@ -735,6 +735,11 @@ class TestPhone:
         result = scrub_text("q%3D0044%2020%207946%200958 p=0044+20+7946+0958", languages=["en"])
         assert result["text"] == "q%3D[PHONE] p=[PHONE]"
 
+    def test_masks_literal_plus_after_escape(self) -> None:
+        text = "https://x.nl/cb?msg=Bel%20me%20op%20+31%206%2012345678 q=%3D+31612345678"
+        result = scrub_text(text, languages=["en"])
+        assert result["text"] == "https://x.nl/cb?msg=Bel%20me%20op%20[PHONE] q=%3D[PHONE]"
+
     def test_masks_encoded_prefix_after_form_encoded_space(self) -> None:
         text = "msg=Bel+me+op+%2B31612345678&b=Bel+me+op+0031612345678&c=%2B31612345678+%2B31687654321"
         result = scrub_text(text, languages=["en"])
