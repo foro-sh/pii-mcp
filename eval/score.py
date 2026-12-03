@@ -38,7 +38,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "eval"))
 
-from generators import AMBIGUOUS, CLEAN, PII, TEMPLATES  # noqa: E402
+from generators import (  # noqa: E402
+    AMBIGUOUS,
+    CLEAN,
+    GENERATOR_TEMPLATES,
+    PII,
+    TEMPLATES,
+)
 
 from pii_mcp import scrub_text  # noqa: E402
 
@@ -88,7 +94,13 @@ def build(seed: int, templates: list[str] = TEMPLATES) -> tuple[list[tuple], lis
     n = PER_GENERATOR
     generators = list(PII)
     pii = [
-        (cat, gen.__name__, r.choice(templates), gen(r), sorted(set(DEFAULT_LANGS) | set(langs)))
+        (
+            cat,
+            gen.__name__,
+            r.choice(templates + GENERATOR_TEMPLATES.get(gen.__name__, [])),
+            gen(r),
+            sorted(set(DEFAULT_LANGS) | set(langs)),
+        )
         for cat, gen, langs in generators
         for _ in range(n)
     ]

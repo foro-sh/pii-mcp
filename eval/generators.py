@@ -422,9 +422,10 @@ def phone_intl(r: R) -> str:
 
 
 def phone_intl_urlencoded(r: R) -> str:
-    """An international number as a query-string value: ``+`` and spaces
-    percent-encoded."""
-    return phone_intl(r).replace("+", r.choice(["%2B", "%2b"])).replace(" ", "%20")
+    """An international number as a query-string value: ``+`` percent-encoded,
+    spaces as ``%20`` or, form-encoded, ``+``."""
+    space = r.choice(["%20", "+"])
+    return phone_intl(r).replace("+", r.choice(["%2B", "%2b"])).replace(" ", space)
 
 
 _FORBIDDEN_PAIRS = ("SA", "SD", "SS")
@@ -683,3 +684,17 @@ TEMPLATES: list[str] = [
     "user:{} role=admin",
     "prefix\t{}\tsuffix",
 ]
+
+# Extra contexts for one generator, drawn alongside ``TEMPLATES``: a
+# percent-encoded value sits in a query string, or in a redirect URL that is
+# itself encoded once more around it.
+URL_TEMPLATES: list[str] = [
+    "https://shop.example.nl/account?q={}&ref=abc123",
+    "/callback?state=xyz&value={}",
+    "next=%2Fcb%3Fq%3D{}%26ref%3Dabc",
+    "msg=Bel%20me%20op%20{}%2C%20dank",
+]
+GENERATOR_TEMPLATES: dict[str, list[str]] = {
+    "email_urlencoded": URL_TEMPLATES,
+    "phone_intl_urlencoded": URL_TEMPLATES,
+}
