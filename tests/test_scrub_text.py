@@ -638,6 +638,62 @@ class TestNino:
         assert result["counts"]["ssn"] == 0
 
 
+class TestGbVat:
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "GB123456782",
+            "GB 123 4567 82",
+            "XI123456782",
+            "GB123456727",
+            "GB123456740",
+            "GB099999948",
+            "GB123456782001",
+            "GB 123 4567 82 001",
+            "GB 001 7891 92 882",
+        ],
+    )
+    def test_masks_valid_number(self, value: str) -> None:
+        result = scrub_text(f"VAT {value} on file", languages=["en"])
+        assert result["text"] == "VAT [VAT_ID] on file"
+        assert result["counts"]["vat_id"] == 1
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "GB123456783",
+            "GB099999990",
+            "GB802311781",
+            "gb123456782",
+            "xGB123456782",
+            "GB123456782x",
+            "GB1234567820",
+        ],
+    )
+    def test_rejects_invalid_number(self, value: str) -> None:
+        result = scrub_text(value, languages=["en"])
+        assert result["text"] == value
+        assert result["counts"]["vat_id"] == 0
+
+    def test_disabled_without_en(self) -> None:
+        result = scrub_text("GB123456782", languages=["nl", "de"])
+        assert result["text"] == "GB123456782"
+        assert result["counts"]["vat_id"] == 0
+
+    def test_masks_in_json_and_csv(self) -> None:
+        result = scrub_text('{"vat":"GB123456782"}', languages=["en"])
+        assert result["text"] == '{"vat":"[VAT_ID]"}'
+        result = scrub_text("vendor,GB 123 4567 82,active", languages=["en"])
+        assert result["text"] == "vendor,[VAT_ID],active"
+
+    def test_runs_before_bare_nine_digit_ids(self) -> None:
+        result = scrub_text("VAT GB 123456782", languages=["en", "nl", "de"])
+        assert result["text"] == "VAT [VAT_ID]"
+        assert result["counts"]["vat_id"] == 1
+        assert result["counts"]["ssn"] == 0
+        assert result["counts"]["bsn"] == 0
+
+
 class TestTaxId:
     def test_masks_valid_idnr(self) -> None:
         result = scrub_text("IdNr 36574261809 gespeichert", languages=["de"])

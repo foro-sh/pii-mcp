@@ -20,7 +20,9 @@ both packs are on, US ITIN before SSN; DE USt-IdNr and NL BTW before BSN,
 DE/NL passport after) → street + house number per pack (en, de, nl) →
 postcode per pack → kenteken when ``nl``. The BE rijksregisternummer runs
 before the locale phone forms when ``nl``: its grouped tail is an NL or DE
-national phone shape.
+national phone shape. The UK VAT number runs right after the universal
+detectors when ``en``: the international phone form reads ``GB 001 7891 92``
+as a ``00`` dial prefix, and BSN / SSN take the bare body of ``GB 123456782``.
 
 MCP binary content is left unscrubbed (foro-pii ``binaryKey`` parity): on an
 object with ``type`` of ``image`` or ``audio`` and a string ``data``, that
@@ -52,6 +54,7 @@ from pii_mcp.detectors import (
     bsn_detector,
     de_passport_detector,
     de_vat_detector,
+    gb_vat_detector,
     itin_detector,
     nhs_detector,
     nino_detector,
@@ -241,6 +244,8 @@ def _detectors_for(languages: Sequence[str] | None) -> tuple[Detector, ...]:
     """Build ordered detector list for ``languages`` (see module docstring)."""
     langs = _normalize_languages(languages)
     pack: list[Detector] = list(UNIVERSAL_DETECTORS)
+    if "en" in langs:
+        pack.append(gb_vat_detector)
     if langs:
         pack.append(phone_international_detector)
     if "en" in langs:

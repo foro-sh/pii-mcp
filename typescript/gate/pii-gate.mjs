@@ -802,6 +802,22 @@ function scrubNino(text) {
   return replaceMatches(text, NINO_RE, "[SSN]", void 0, false, ninoEnd);
 }
 var ninoDetector = { type: "ssn", scrub: scrubNino };
+var GB_VAT_RE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_])(?:GB|XI)${ID_SPACE}?[0-9]{3}${ID_SPACE}?[0-9]{4}${ID_SPACE}?[0-9]{2}(?:${ID_SPACE}?[0-9]{3})?(?![\p{L}\p{N}_])`,
+  "gu"
+);
+var GB_VAT_WEIGHTS = [8, 7, 6, 5, 4, 3, 2, 10, 1];
+function gbVatValid(value) {
+  const digits = value.replace(/[^0-9]/g, "").slice(0, 9);
+  const sum = GB_VAT_WEIGHTS.reduce((acc, weight, i) => acc + weight * Number(digits[i]), 0);
+  const remainder = sum % 97;
+  const series = Number(digits.slice(0, 3));
+  return remainder === 0 || (remainder === 42 || remainder === 55) && series >= 100;
+}
+function scrubGbVat(text) {
+  return replaceMatches(text, GB_VAT_RE, "[VAT_ID]", gbVatValid);
+}
+var gbVatDetector = { type: "vat_id", scrub: scrubGbVat };
 var NHS_GROUP_SEP = String.raw`[ \-${GROUP_SPACES}${GROUP_DASHES}]`;
 var NHS_RES = [ID_SPACE, ID_DASH].map(
   (sep) => new RegExp(
@@ -1293,6 +1309,9 @@ function normalizeTypes(types) {
 function detectorsFor(languages) {
   const langs = normalizeLanguages(languages);
   const pack = [...UNIVERSAL_DETECTORS];
+  if (langs.includes("en")) {
+    pack.push(gbVatDetector);
+  }
   if (langs.length > 0) {
     pack.push(phoneInternationalDetector);
   }

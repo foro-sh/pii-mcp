@@ -21,7 +21,9 @@
  * DE/NL passport after) → street + house number per pack (en, de, nl) →
  * postcode per pack → kenteken when ``nl``. The BE rijksregisternummer runs
  * before the locale phone forms when ``nl``: its grouped tail is an NL or DE
- * national phone shape.
+ * national phone shape. The UK VAT number runs right after the universal
+ * detectors when ``en``: the international phone form reads ``GB 001 7891 92``
+ * as a ``00`` dial prefix, and BSN / SSN take the bare body of ``GB 123456782``.
  *
  * MCP binary content is left unscrubbed (foro-pii ``binaryKey`` parity): on an
  * object with ``type`` of ``image`` or ``audio`` and a string ``data``, that
@@ -37,6 +39,7 @@ import {
   bsnDetector,
   dePassportDetector,
   deVatDetector,
+  gbVatDetector,
   itinDetector,
   nhsDetector,
   ninoDetector,
@@ -140,6 +143,9 @@ function detectorsFor(
 ): readonly Detector[] {
   const langs = normalizeLanguages(languages);
   const pack: Detector[] = [...UNIVERSAL_DETECTORS];
+  if (langs.includes("en")) {
+    pack.push(gbVatDetector);
+  }
   if (langs.length > 0) {
     pack.push(phoneInternationalDetector);
   }

@@ -127,6 +127,55 @@ describe("scrubText", () => {
     );
   });
 
+  it("masks valid UK VAT numbers in the en pack", () => {
+    for (const value of [
+      "GB123456782",
+      "GB 123 4567 82",
+      "XI123456782",
+      "GB123456727",
+      "GB123456740",
+      "GB099999948",
+      "GB123456782001",
+      "GB 123 4567 82 001",
+      "GB 001 7891 92 882",
+    ]) {
+      const result = scrubText(`VAT ${value} on file`, { languages: ["en"] });
+      expect(result.text).toBe("VAT [VAT_ID] on file");
+      expect(result.counts.vat_id).toBe(1);
+    }
+  });
+
+  it("rejects malformed UK VAT numbers and leaves them outside the en pack", () => {
+    for (const value of [
+      "GB123456783",
+      "GB099999990",
+      "GB802311781",
+      "gb123456782",
+      "xGB123456782",
+      "GB123456782x",
+      "GB1234567820",
+    ]) {
+      const result = scrubText(value, { languages: ["en"] });
+      expect(result.text).toBe(value);
+      expect(result.counts.vat_id).toBe(0);
+    }
+    expect(scrubText("GB123456782", { languages: ["nl", "de"] }).text).toBe("GB123456782");
+  });
+
+  it("masks a UK VAT number in JSON and CSV before bare 9-digit ids", () => {
+    expect(scrubText('{"vat":"GB123456782"}', { languages: ["en"] }).text).toBe(
+      '{"vat":"[VAT_ID]"}',
+    );
+    expect(scrubText("vendor,GB 123 4567 82,active", { languages: ["en"] }).text).toBe(
+      "vendor,[VAT_ID],active",
+    );
+    const result = scrubText("VAT GB 123456782", { languages: ["en", "nl", "de"] });
+    expect(result.text).toBe("VAT [VAT_ID]");
+    expect(result.counts.vat_id).toBe(1);
+    expect(result.counts.bsn).toBe(0);
+    expect(result.counts.ssn).toBe(0);
+  });
+
   it("masks dotted IBAN, email+IBAN glue, spaced SSN/BSN, and dotted IMEI", () => {
     expect(scrubText("NL91.ABNA.0417.1643.00").text).toBe("[IBAN]");
     expect(scrubText("ada@example.comNL91ABNA0417164300").text).toBe(

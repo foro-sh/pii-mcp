@@ -17,6 +17,13 @@
 //! uppercase prefix. A compact hit next to `-` or before `=`, or a suffixless
 //! hit followed by another digit group, is left alone; URL path segments are
 //! masked.
+//! UK VAT numbers (`vat_id`, en pack) match uppercase `GB` or `XI` and nine
+//! digits, compact or printed `GB 123 4567 82`, with an optional 3-digit
+//! branch suffix that is not part of the check. The HMRC mod-97 check
+//! (weights `8 7 6 5 4 3 2 10 1`) accepts remainder 0, or 42 / 55 when the
+//! first three digits are 100 or above. The detector runs before the
+//! international phone form, which reads `GB 001 7891 92` as a `00` dial
+//! prefix, and before BSN and SSN take the bare body of `GB 123456782`.
 //! BE rijksregisternummer (`bsn`, nl pack) matches only the grouped
 //! `YY.MM.DD-SSS.CC` form (dot, space, nbsp or hyphen between any of the
 //! five groups), with a mod-97 check digit against either the pre- or
@@ -1537,6 +1544,43 @@ fn scrub_nino(text: &str) -> (Option<String>, u32) {
     )
 }
 
+fn gb_vat_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        let sp = id_space();
+        Regex::new(&format!(
+            r"\b(?:GB|XI){sp}?[0-9]{{3}}{sp}?[0-9]{{4}}{sp}?[0-9]{{2}}(?:{sp}?[0-9]{{3}})?\b"
+        ))
+        .unwrap()
+    })
+}
+
+/// HMRC mod-97 check on the first 9 digits; a branch suffix is not checked.
+/// Same rule as python-stdnum:
+/// <https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/gb/vat.py>
+fn gb_vat_valid(value: &str) -> bool {
+    const WEIGHTS: [u32; 9] = [8, 7, 6, 5, 4, 3, 2, 10, 1];
+    let digits: Vec<u32> = value
+        .bytes()
+        .filter(u8::is_ascii_digit)
+        .take(9)
+        .map(|b| u32::from(b - b'0'))
+        .collect();
+    let remainder = WEIGHTS.iter().zip(&digits).map(|(w, d)| w * d).sum::<u32>() % 97;
+    let series = digits[0] * 100 + digits[1] * 10 + digits[2];
+    remainder == 0 || ((remainder == 42 || remainder == 55) && series >= 100)
+}
+
+fn scrub_gb_vat(text: &str) -> (Option<String>, u32) {
+    replace_matches(
+        text,
+        gb_vat_re(),
+        "[VAT_ID]",
+        |v, _, _| gb_vat_valid(v),
+        false,
+    )
+}
+
 fn nhs_res() -> &'static [Regex] {
     static RES: OnceLock<Vec<Regex>> = OnceLock::new();
     RES.get_or_init(|| {
@@ -2328,6 +2372,12 @@ fn build_detectors(mask: u8) -> Vec<Detector> {
     let has_de = mask & 0b100 != 0;
     let mut pack = UNIVERSAL.to_vec();
 
+    if has_en {
+        pack.push(Detector {
+            category: PiiCategory::VatId,
+            scrub: scrub_gb_vat,
+        });
+    }
     if mask != 0 {
         pack.push(Detector {
             category: PiiCategory::Phone,

@@ -696,6 +696,47 @@ mod tests {
     }
 
     #[test]
+    fn masks_only_valid_uk_vat_numbers_in_en_pack() {
+        let en = [LanguageCode::En];
+        for value in [
+            "GB123456782",
+            "GB 123 4567 82",
+            "XI123456782",
+            "GB123456727",
+            "GB123456740",
+            "GB099999948",
+            "GB123456782001",
+            "GB 123 4567 82 001",
+            "GB 001 7891 92 882",
+        ] {
+            let r = scrub_text_langs(&format!("VAT {value} on file"), &en, true).unwrap();
+            assert_eq!(r.text, "VAT [VAT_ID] on file");
+            assert_eq!(r.counts["vat_id"], 1);
+        }
+        for value in [
+            "GB123456783",
+            "GB099999990",
+            "GB802311781",
+            "gb123456782",
+            "xGB123456782",
+            "GB123456782x",
+            "GB1234567820",
+        ] {
+            let r = scrub_text_langs(value, &en, true).unwrap();
+            assert_eq!(r.text, value);
+            assert_eq!(r.counts["vat_id"], 0);
+        }
+        let nl_de = [LanguageCode::Nl, LanguageCode::De];
+        let r = scrub_text_langs("GB123456782", &nl_de, true).unwrap();
+        assert_eq!(r.text, "GB123456782");
+        let all = [LanguageCode::En, LanguageCode::Nl, LanguageCode::De];
+        let r = scrub_text_langs("VAT GB 123456782", &all, true).unwrap();
+        assert_eq!(r.text, "VAT [VAT_ID]");
+        assert_eq!(r.counts["bsn"], 0);
+        assert_eq!(r.counts["ssn"], 0);
+    }
+
+    #[test]
     fn ipv6_embedded_in_unicode_word_stays_outside_the_word() {
         let text = "Hauptstraße64:ff9b::142.227.134.185";
         let r = scrub_text(text, None, true).unwrap();

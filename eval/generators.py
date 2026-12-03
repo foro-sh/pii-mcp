@@ -326,6 +326,28 @@ def vat_de(r: R) -> str:
     return "DE" + sep + _group(value, (3, 3, 3), sep)
 
 
+def vat_gb(r: R) -> str:
+    """A UK VAT number with a ``GB`` or ``XI`` prefix and a valid HMRC mod-97 check.
+
+    The weights of the last two digits are 10 and 1, so they are the remainder
+    to reach. The 42 / 55 alternate series is used only when the first three
+    digits are 100 or above. Compact or printed ``GB 123 4567 82``, sometimes
+    with a 3-digit branch suffix.
+    """
+    body = _digits(r, 7)
+    target = r.choice((0, 0, 42, 55)) if int(body[:3]) >= 100 else 0
+    total = sum(w * int(d) for w, d in zip((8, 7, 6, 5, 4, 3, 2), body))
+    value = body + f"{(target - total) % 97:02d}"
+    if r.random() < 0.25:
+        value += _digits(r, 3)
+    prefix = r.choice(["GB", "GB", "XI"])
+    if r.random() < 0.5:
+        return prefix + value
+    sep = " " if r.random() < 0.85 else "\xa0"
+    sizes = (3, 4, 2, 3) if len(value) == 12 else (3, 4, 2)
+    return prefix + sep + _group(value, sizes, sep)
+
+
 def passport_nl(r: R) -> str:
     letters = string.ascii_uppercase.replace("O", "")
     alnum = letters + string.digits
@@ -548,6 +570,7 @@ PII: list[tuple[str, Callable[[R], str], tuple[str, ...]]] = [
     ("ssn", nino, ("en",)),
     ("vat_id", vat_nl, ("nl",)),
     ("vat_id", vat_de, ("de",)),
+    ("vat_id", vat_gb, ("en",)),
     ("passport", passport_nl, ("nl",)),
     ("passport", passport_de, ("de",)),
     ("phone", phone_nl, ("nl",)),
@@ -593,6 +616,8 @@ CLEAN: list[tuple[str, Callable[[R], str]]] = [
     ("nino_padding", lambda r: f"JG{_digits(r, 6)}{r.choice('ABCD')}=="),
     ("vat_de_bad_checksum", lambda r: "DE136695977"),
     ("vat_de_leading_zero", lambda r: "DE036695976"),
+    ("vat_gb_bad_checksum", lambda r: "GB802311781"),
+    ("vat_gb_alt_series_low", lambda r: "GB099999990"),
     ("de_passport_no_digit", _passport_de_no_digit),
     ("de_passport_bad_check_digit", _passport_de_bad_check_digit),
     ("de_passport_base64", lambda r: f"aGVsbG8{passport_de(r)}d29ybGQ="),
