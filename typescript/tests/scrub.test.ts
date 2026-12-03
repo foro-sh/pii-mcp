@@ -113,7 +113,13 @@ describe("scrubText", () => {
     ["DOB 23-Apr-90 born May 5 '88 DOB 23 04 1990", ["en"], "DOB [DOB] born [DOB] DOB [DOB]"],
     ["DOB 1990-Apr-23 DOB 19900423 geb. 23. 04. 1990", ["en", "de"], "DOB [DOB] DOB [DOB] geb. [DOB]"],
     ["DOB 23\u201304\u20131990 DOB\u202f14\u00a0Jul\u20091988", ["en"], "DOB [DOB] DOB\u202f[DOB]"],
-    ["dob 12345678 dob 19901323 DOB 14-07-1988-5", ["en"], "dob 12345678 dob 19901323 DOB 14-07-1988-5"],
+    ["dob 12345678 dob 19901323", ["en"], "dob 12345678 dob 19901323"],
+    ["DOB 14-07-1988-5 DOB 14-07-19885", ["en"], "DOB 14-07-1988-5 DOB 14-07-19885"],
+    ["**Date of Birth:** 23 April 1990 - **DOB**: `1990-04-23`", ["en"], "**Date of Birth:** [DOB] - **DOB**: `[DOB]`"],
+    ["<dob>1990-04-23</dob> dob: \u201c1990-04-23\u201d", ["en"], "<dob>[DOB]</dob> dob: \u201c[DOB]\u201d"],
+    ["{\\\"dob\\\":\\\"1990-04-23\\\"}", ["en"], "{\\\"dob\\\":\\\"[DOB]\\\"}"],
+    ["geb. am 23.04.1990 geb. op 14-07-1988", ["nl", "de"], "geb. am [DOB] geb. op [DOB]"],
+    ["geb. 14-7-'88, DOB 4/23/'90", ["nl", "en"], "geb. [DOB], DOB [DOB]"],
     ["Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990", ["en"], "Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990"],
   ] as [string, string[], string][])("labelled date of birth: %s", (text, languages, want) => {
     expect(scrubText(text, { languages }).text).toBe(want);

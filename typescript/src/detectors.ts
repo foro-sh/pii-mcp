@@ -137,12 +137,13 @@
  *   masks first.
  * - Date of birth (``dob``): a date right after a birth label on the same
  *   line (``en`` DOB / D.O.B. / date of birth / birth date / born (on); ``nl``
- *   geboren (op) / geboortedatum / geb. / geb.datum; ``de`` geboren (am) /
- *   Geburtsdatum / geb. / Geb.-Datum; any case, English words joined by up to
- *   three spaces, ``_`` or ``-``, or nothing). Numeric ``Y-M-D`` / ``D-M-Y`` /
- *   ``M-D-Y`` (also spaced, or eight bare digits) or a month name with a day
- *   and year; only the date is masked. A date followed by more digits is left
- *   alone. Same rules as the Python module docstring.
+ *   geboren (op) / geboortedatum / geb. (op) / geb.datum; ``de`` geboren
+ *   (am) / Geburtsdatum / geb. (am) / Geb.-Datum; any case, English words
+ *   joined by up to three spaces, ``_`` or ``-``, or nothing). Numeric
+ *   ``Y-M-D`` / ``D-M-Y`` / ``M-D-Y`` (also spaced, or eight bare digits) or a
+ *   month name with a day and year; only the date is masked. A date followed
+ *   by more digits is left alone, and a JSON key is not a label. Same rules
+ *   as the Python module docstring.
  * - Secrets (``secret``, runs first): vendor-prefixed keys and JWTs bounded by
  *   non-``[A-Za-z0-9_-]``, plus the credential after ``Bearer`` (any case)
  *   when it is 16+ chars with a digit or a non-initial uppercase letter.
@@ -1773,14 +1774,14 @@ const DOB_YEAR = String.raw`(?:[0-9]{4}|['’]?[0-9]{2})`;
 const DOB_DATE = [
   String.raw`[0-9]{4}${DOB_SEP}[0-9]{1,2}${DOB_SEP}[0-9]{1,2}`,
   String.raw`[0-9]{4}${DOB_SEP}${DOB_MONTH}${DOB_SEP}[0-9]{1,2}`,
-  String.raw`[0-9]{1,2}${DOB_SEP}[0-9]{1,2}${DOB_SEP}(?:[0-9]{4}|[0-9]{2})`,
+  String.raw`[0-9]{1,2}${DOB_SEP}[0-9]{1,2}${DOB_SEP}${DOB_YEAR}`,
   String.raw`[0-9]{1,2}${DOB_SP}[0-9]{1,2}${DOB_SP}[0-9]{4}`,
   String.raw`[0-9]{1,2}(?:\.|${DOB_ORDINAL})?(?:${DOB_SPACES}(?:${ci("of")}${DOB_SPACES})?|${DOB_SEP})` +
     String.raw`${DOB_MONTH}(?:,?${DOB_SPACES}|${DOB_SEP})${DOB_YEAR}`,
   String.raw`${DOB_MONTH}${DOB_SPACES}[0-9]{1,2}${DOB_ORDINAL}?,?${DOB_SPACES}${DOB_YEAR}`,
   String.raw`[0-9]{8}`,
 ].join("|");
-const DOB_GAP = String.raw`[ \t${GROUP_SPACES}:=|"'${GROUP_DASHES}\-]{0,24}`;
+const DOB_GAP = String.raw`[ \t${GROUP_SPACES}:=|"'${"`"}*<>\\\u2018\u2019\u201c\u201d\u201e\xab\xbb${GROUP_DASHES}\-]{0,24}`;
 const DOB_WORD_SEP = String.raw`[ _\t${GROUP_SPACES}\-]{0,3}`;
 
 function dobRe(labels: string): RegExp {
@@ -1794,11 +1795,11 @@ const DOB_EN_RE = dobRe(
 );
 const DOB_NL_RE = dobRe(
   `${ci("geboren")}(?:${DOB_SPACES}${ci("op")})?|${ci("geboortedatum")}` +
-    `|${ci("geb.")}(?:-?${ci("datum")})?`,
+    `|${ci("geb.")}(?:-?${ci("datum")}|${DOB_SPACES}${ci("op")})?`,
 );
 const DOB_DE_RE = dobRe(
   `${ci("geboren")}(?:${DOB_SPACES}${ci("am")})?|${ci("geburtsdatum")}` +
-    `|${ci("geb.")}(?:-?${ci("datum")})?`,
+    `|${ci("geb.")}(?:-?${ci("datum")}|${DOB_SPACES}${ci("am")})?`,
 );
 
 function dobDayMonthOk(first: number, second: number): boolean {

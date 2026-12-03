@@ -144,20 +144,23 @@ Patterns:
   right before it on the same line, since a bare date cannot be told from an
   invoice or order date. Labels per pack, any case: ``en`` ``DOB`` /
   ``D.O.B.`` / ``date of birth`` / ``birth date`` / ``born (on)``; ``nl``
-  ``geboren (op)`` / ``geboortedatum`` / ``geb.`` / ``geb.datum``; ``de``
-  ``geboren (am)`` / ``Geburtsdatum`` / ``geb.`` / ``Geb.-Datum``. The
-  English words may be joined by up to three spaces, ``_`` or ``-``, or
-  nothing (``Date Of  Birth``, ``date_of_birth``, ``birthDate``), and an
-  ``_`` may precede the label (``patient_dob``). Up to 24 spaces, tabs,
-  ``:``, ``=``, ``|``, quotes or dashes sit between label and date. Dates:
-  ``1990-04-23``, ``14-07-1988`` / ``07/14/88`` / ``23. 04. 1990`` /
-  ``23 04 1990`` (day and month in either order), ``19900423`` /
-  ``14071988``, and a month name (en/nl/de, full or abbreviated) with a day
-  and year (``23. April 1990``, ``April 23, 1990``, ``23-Apr-90``,
-  ``1990-Apr-23``, ``May 5 '88``). Separators include nbsp, thin spaces and
-  unicode dashes. Only the date is masked; the label stays readable. A date
-  followed by more digits is left to the other detectors, and the BE
-  rijksregisternummer (``85.07.30-033.28``) runs first.
+  ``geboren (op)`` / ``geboortedatum`` / ``geb. (op)`` / ``geb.datum``;
+  ``de`` ``geboren (am)`` / ``Geburtsdatum`` / ``geb. (am)`` /
+  ``Geb.-Datum``. The English words may be joined by up to three spaces,
+  ``_`` or ``-``, or nothing (``Date Of  Birth``, ``date_of_birth``,
+  ``birthDate``), and an ``_`` may precede the label (``patient_dob``). Up
+  to 24 spaces, tabs, ``:``, ``=``, ``|``, quotes, backticks, ``*``, ``<``,
+  ``>``, backslashes or dashes sit between label and date (Markdown, XML,
+  escaped JSON). Dates: ``1990-04-23``, ``14-07-1988`` / ``07/14/88`` /
+  ``14-7-'88`` / ``23. 04. 1990`` / ``23 04 1990`` (day and month in either
+  order), ``19900423`` / ``14071988``, and a month name (en/nl/de, full or
+  abbreviated) with a day and year (``23. April 1990``, ``April 23, 1990``,
+  ``23-Apr-90``, ``1990-Apr-23``, ``May 5 '88``). Separators include nbsp,
+  thin spaces and unicode dashes. Only the date is masked; the label stays
+  readable. A date followed by more digits is left to the other detectors,
+  and the BE rijksregisternummer (``85.07.30-033.28``) runs first. A JSON
+  key is not a label: ``scrub_payload`` scrubs each value on its own, so
+  ``{"dob": "1990-04-23"}`` keeps its date.
 - Secrets (``secret``): not PII, but the same leak path into logs and model
   context. Vendor-prefixed keys (``sk-``, ``ghp_``/``gho_``/…, ``github_pat_``,
   AWS ``AKIA``/``ASIA``, Slack ``xox?-``, Stripe ``sk_``/``rk_``, Google
@@ -1663,14 +1666,14 @@ _DOB_YEAR = "(?:[0-9]{4}|['’]?[0-9]{2})"
 _DOB_DATE = (
     rf"[0-9]{{4}}{_DOB_SEP}[0-9]{{1,2}}{_DOB_SEP}[0-9]{{1,2}}"
     rf"|[0-9]{{4}}{_DOB_SEP}{_DOB_MONTH}{_DOB_SEP}[0-9]{{1,2}}"
-    rf"|[0-9]{{1,2}}{_DOB_SEP}[0-9]{{1,2}}{_DOB_SEP}(?:[0-9]{{4}}|[0-9]{{2}})"
+    rf"|[0-9]{{1,2}}{_DOB_SEP}[0-9]{{1,2}}{_DOB_SEP}{_DOB_YEAR}"
     rf"|[0-9]{{1,2}}{_DOB_SP}[0-9]{{1,2}}{_DOB_SP}[0-9]{{4}}"
     rf"|[0-9]{{1,2}}(?:\.|{_DOB_ORDINAL})?(?:{_DOB_SPACES}(?:{_ci('of')}{_DOB_SPACES})?|{_DOB_SEP})"
     rf"{_DOB_MONTH}(?:,?{_DOB_SPACES}|{_DOB_SEP}){_DOB_YEAR}"
     rf"|{_DOB_MONTH}{_DOB_SPACES}[0-9]{{1,2}}{_DOB_ORDINAL}?,?{_DOB_SPACES}{_DOB_YEAR}"
     r"|[0-9]{8}"
 )
-_DOB_GAP = rf"[ \t{_GROUP_SPACES}:=|\"'{_GROUP_DASHES}-]{{0,24}}"
+_DOB_GAP = rf"[ \t{_GROUP_SPACES}:=|\"'`*<>\\\u2018\u2019\u201c\u201d\u201e\xab\xbb{_GROUP_DASHES}-]{{0,24}}"
 _DOB_WORD_SEP = rf"[ _\t{_GROUP_SPACES}-]{{0,3}}"
 
 
@@ -1685,11 +1688,11 @@ DOB_EN_RE = _dob_re(
 )
 DOB_NL_RE = _dob_re(
     rf"{_ci('geboren')}(?:{_DOB_SPACES}{_ci('op')})?|{_ci('geboortedatum')}"
-    rf"|{_ci('geb.')}(?:-?{_ci('datum')})?"
+    rf"|{_ci('geb.')}(?:-?{_ci('datum')}|{_DOB_SPACES}{_ci('op')})?"
 )
 DOB_DE_RE = _dob_re(
     rf"{_ci('geboren')}(?:{_DOB_SPACES}{_ci('am')})?|{_ci('geburtsdatum')}"
-    rf"|{_ci('geb.')}(?:-?{_ci('datum')})?"
+    rf"|{_ci('geb.')}(?:-?{_ci('datum')}|{_DOB_SPACES}{_ci('am')})?"
 )
 
 
