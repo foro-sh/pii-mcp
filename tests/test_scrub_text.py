@@ -1092,6 +1092,70 @@ class TestStreetAddress:
         assert time.perf_counter() - started < 5
 
 
+class TestDob:
+    def test_masks_date_after_en_label_keeps_label(self) -> None:
+        result = scrub_text("Employee: Fatima Bouzid\nDOB: 1990-04-23")
+        assert result["text"] == "Employee: Fatima Bouzid\nDOB: [DOB]"
+        assert result["counts"]["dob"] == 1
+
+    def test_masks_nl_example_from_issue(self) -> None:
+        result = scrub_text("Paspoort NWR5L3J81, geboren 14-07-1988 te Utrecht", languages=["nl"])
+        assert result["text"] == "Paspoort [PASSPORT], geboren [DOB] te Utrecht"
+        assert result["counts"]["dob"] == 1
+
+    def test_masks_every_label_form(self) -> None:
+        cases = [
+            ("D.O.B. 31/12/1999", ["en"]),
+            ("date of birth: 23 April 1990", ["en"]),
+            ("Birth date | 04/23/1990", ["en"]),
+            ("born on April 23, 1990", ["en"]),
+            ("born 23rd of April 1990", ["en"]),
+            ('{"date_of_birth": "1990-04-23"}', ["en"]),
+            ("birthDate=1990-4-3", ["en"]),
+            ("patient_dob: 23-4-90", ["en"]),
+            ("geboren op 14 juli 1988", ["nl"]),
+            ("Geboortedatum: 14.07.1988", ["nl"]),
+            ("geb. 14-7-1988", ["nl"]),
+            ("geboren am 23. März 1990", ["de"]),
+            ("Geburtsdatum: 23.04.1990", ["de"]),
+            ("geb. 23. Apr. 1990", ["de"]),
+        ]
+        for text, languages in cases:
+            result = scrub_text(text, languages=languages)
+            assert result["counts"]["dob"] == 1, text
+            assert not any(ch.isdigit() for ch in result["text"]), (text, result["text"])
+
+    def test_leaves_unlabelled_and_far_dates(self) -> None:
+        for text in [
+            "invoice date 14-07-1988",
+            "reborn 14-07-1988",
+            "DOB unknown, born in 1990",
+            "Date of birth\n1990-04-23",
+            "geboren in Utrecht op 14-07-1988",
+        ]:
+            assert scrub_text(text, languages=["en", "nl", "de"])["text"] == text
+
+    def test_rejects_impossible_dates(self) -> None:
+        for text in ["DOB 13-13-1999", "DOB 1990-13-01", "DOB 32 April 1990", "DOB 0/5/1990"]:
+            assert scrub_text(text, languages=["en"])["counts"]["dob"] == 0, text
+
+    def test_labels_follow_the_language_pack(self) -> None:
+        assert scrub_text("geboren 14-07-1988", languages=["en"])["counts"]["dob"] == 0
+        assert scrub_text("DOB 1990-04-23", languages=["nl"])["counts"]["dob"] == 0
+        assert scrub_text("geboren am 14.07.1988", languages=["de"])["counts"]["dob"] == 1
+
+    def test_leaves_rijksregisternummer_to_its_detector(self) -> None:
+        result = scrub_text("geboren 85.07.30-033.28", languages=["nl"])
+        assert result["text"] == "geboren [BSN]"
+        assert result["counts"]["dob"] == 0
+
+    def test_dob_type_can_be_excluded(self) -> None:
+        text = "DOB: 1990-04-23"
+        result = scrub_text(text, languages=["en"], types=["email"])
+        assert result["text"] == text
+        assert result["counts"]["dob"] == 0
+
+
 class TestNlLicensePlate:
     def test_masks_sidecode_4(self) -> None:
         result = scrub_text("auto X-123-YZ wacht, kenteken AB-12-CD gezien", languages=["nl"])
@@ -1136,6 +1200,7 @@ class TestMultiple:
             "person": 0,
             "address": 0,
             "license_plate": 0,
+            "dob": 0,
             "secret": 0,
         }
 

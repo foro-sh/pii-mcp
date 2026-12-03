@@ -5,8 +5,8 @@ as the Python package: emails, IBANs, cards, BICs, MACs, IMEIs, IPs, coordinates
 BSNs, Belgian national register numbers, US SSNs and ITINs, UK National
 Insurance and NHS numbers, German tax IDs, Dutch BTW-ids, Dutch and German
 passport/ID numbers, phones, street + house number addresses, Dutch and UK
-postcodes, and Dutch license plates. Language packs: `en`, `nl`, and opt-in
-`de`.
+postcodes, Dutch license plates, and dates of birth after a birth label.
+Language packs: `en`, `nl`, and opt-in `de`.
 
 FastMCP middleware stays Python-only (`pii_mcp.fastmcp`); this package is the
 core scrub API for Node/TypeScript callers.

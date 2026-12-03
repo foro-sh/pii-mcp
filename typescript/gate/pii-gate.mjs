@@ -26,6 +26,7 @@ var PII_TYPES = [
   "person",
   "address",
   "license_plate",
+  "dob",
   "secret"
 ];
 var DEFAULT_LANGUAGES = ["en", "nl"];
@@ -1174,6 +1175,122 @@ var nlLicensePlateDetector = {
   type: "license_plate",
   scrub: scrubNlLicensePlate
 };
+var DOB_MONTHS = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+  "januari",
+  "februari",
+  "maart",
+  "mei",
+  "juni",
+  "juli",
+  "augustus",
+  "oktober",
+  "januar",
+  "j\xE4nner",
+  "februar",
+  "m\xE4rz",
+  "mai",
+  "dezember",
+  "jan",
+  "feb",
+  "mar",
+  "apr",
+  "jun",
+  "jul",
+  "aug",
+  "sep",
+  "sept",
+  "oct",
+  "nov",
+  "dec",
+  "mrt",
+  "okt",
+  "m\xE4r",
+  "mrz",
+  "dez"
+];
+var DOB_SPACE = String.raw`[ \t\u00a0]{1,3}`;
+var DOB_MONTH = String.raw`(?:${[...DOB_MONTHS].sort((a, b) => b.length - a.length).join("|")})\.?`;
+var DOB_DATE = [
+  String.raw`[0-9]{4}[-./][0-9]{1,2}[-./][0-9]{1,2}`,
+  String.raw`[0-9]{1,2}[-./][0-9]{1,2}[-./](?:[0-9]{4}|[0-9]{2})`,
+  String.raw`[0-9]{1,2}(?:\.|st|nd|rd|th)?${DOB_SPACE}(?:of${DOB_SPACE})?${DOB_MONTH},?${DOB_SPACE}[0-9]{4}`,
+  String.raw`${DOB_MONTH}${DOB_SPACE}[0-9]{1,2}(?:st|nd|rd|th)?,?${DOB_SPACE}[0-9]{4}`
+].join("|");
+function dobRe(labels) {
+  return new RegExp(String.raw`(?:${labels})[ \t\u00a0:=|"'\-]{0,6}(${DOB_DATE})`, "giu");
+}
+var DOB_EN_RE = dobRe(
+  String.raw`d\.o\.b\.?|dob|date[ _\-]?of[ _\-]?birth|birth[ _\-]?date|born(?:${DOB_SPACE}on)?`
+);
+var DOB_NL_RE = dobRe(String.raw`geboren(?:${DOB_SPACE}op)?|geboortedatum|geb\.`);
+var DOB_DE_RE = dobRe(String.raw`geboren(?:${DOB_SPACE}am)?|geburtsdatum|geb\.`);
+function dobDateValid(date) {
+  const runs = date.match(/[0-9]+/g);
+  const numbers = runs.map(Number);
+  if (numbers.length === 2) {
+    return numbers[0] >= 1 && numbers[0] <= 31;
+  }
+  if (runs[0].length === 4) {
+    return numbers[1] >= 1 && numbers[1] <= 12 && numbers[2] >= 1 && numbers[2] <= 31;
+  }
+  const [first, second] = [numbers[0], numbers[1]];
+  return first >= 1 && first <= 31 && second >= 1 && second <= 31 && Math.min(first, second) <= 12;
+}
+function dobBoundsOk(text, start, end) {
+  if (start > 0 && /[A-Za-z0-9]/.test(text[start - 1])) {
+    return false;
+  }
+  if (isAsciiDigit(text[end])) {
+    return false;
+  }
+  return !("-./".includes(text[end] ?? "x") && isAsciiDigit(text[end + 1]));
+}
+function makeDobDetector(pattern) {
+  return {
+    type: "dob",
+    scrub(text) {
+      const re = cloneRegExp(pattern);
+      let count = 0;
+      const parts = [];
+      let last = 0;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        const date = m[1];
+        const end = m.index + m[0].length;
+        const start = end - date.length;
+        if (!(dobBoundsOk(text, m.index, end) && dobDateValid(date))) {
+          re.lastIndex = m.index + 1;
+          continue;
+        }
+        const r = mask("[DOB]", date);
+        parts.push(text.slice(last, start));
+        parts.push(r.text);
+        last = end;
+        if (r.masked) count += 1;
+      }
+      if (parts.length === 0) {
+        return { text, count: 0 };
+      }
+      parts.push(text.slice(last));
+      return { text: parts.join(""), count };
+    }
+  };
+}
+var dobEnDetector = makeDobDetector(DOB_EN_RE);
+var dobNlDetector = makeDobDetector(DOB_NL_RE);
+var dobDeDetector = makeDobDetector(DOB_DE_RE);
 var SECRET_PREFIX_RE = new RegExp(
   [
     "sk-[A-Za-z0-9_-]{20,}",
@@ -1281,6 +1398,15 @@ function detectorsFor(languages) {
   const pack = [...UNIVERSAL_DETECTORS];
   if (langs.length > 0) {
     pack.push(phoneInternationalDetector);
+  }
+  if (langs.includes("en")) {
+    pack.push(dobEnDetector);
+  }
+  if (langs.includes("nl")) {
+    pack.push(dobNlDetector);
+  }
+  if (langs.includes("de")) {
+    pack.push(dobDeDetector);
   }
   if (langs.includes("en")) {
     pack.push(nhsDetector);

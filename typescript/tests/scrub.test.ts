@@ -76,6 +76,35 @@ describe("scrubText", () => {
     expect(passport.counts.iban).toBe(1);
   });
 
+  it("masks a labelled date of birth and keeps the label", () => {
+    const en = scrubText("Employee: Fatima Bouzid\nDOB: 1990-04-23");
+    expect(en.text).toBe("Employee: Fatima Bouzid\nDOB: [DOB]");
+    expect(en.counts.dob).toBe(1);
+    expect(
+      scrubText("Paspoort NWR5L3J81, geboren 14-07-1988 te Utrecht", { languages: ["nl"] }).text,
+    ).toBe("Paspoort [PASSPORT], geboren [DOB] te Utrecht");
+    expect(scrubText("geboren am 23. März 1990", { languages: ["de"] }).text).toBe(
+      "geboren am [DOB]",
+    );
+    expect(scrubText('{"date_of_birth": "1990-04-23", "x": "born on April 23, 1990"}').text).toBe(
+      '{"date_of_birth": "[DOB]", "x": "born on [DOB]"}',
+    );
+  });
+
+  it("leaves unlabelled, impossible, and number-headed dates", () => {
+    for (const text of [
+      "invoice date 14-07-1988",
+      "reborn 14-07-1988",
+      "Date of birth\n1990-04-23",
+      "DOB 13-13-1999",
+    ]) {
+      expect(scrubText(text).text).toBe(text);
+    }
+    const nrn = scrubText("geboren 85.07.30-033.28", { languages: ["nl"] });
+    expect(nrn.text).toBe("geboren [BSN]");
+    expect(nrn.counts.dob).toBe(0);
+  });
+
   it("masks glued emails as two hits", () => {
     const result = scrubText("a@b.comc@d.com");
     expect(result.text).toBe("[EMAIL][EMAIL]");
