@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / "eval"))
 if importlib.util.find_spec("pii_mcp") is None:
     sys.path.insert(0, str(ROOT / "src"))
 
-from generators import CLEAN, PII  # noqa: E402
+from generators import CLEAN, GENERATOR_PREFIXES, PII  # noqa: E402
 
 from pii_mcp import PII_TYPES  # noqa: E402
 from pii_mcp import scrub as backend  # noqa: E402
@@ -40,8 +40,9 @@ def sample(r: random.Random) -> tuple[str, list[str]]:
     for _ in range(r.randint(1, 4)):
         roll = r.random()
         if roll < 0.4:
-            value = r.choice(PII)[1](r)
-            parts.append(value)
+            gen = r.choice(PII)[1]
+            value = gen(r)
+            parts.append(r.choice(GENERATOR_PREFIXES.get(gen.__name__, [""])) + value)
             pii.append(value)
         elif roll < 0.6:
             parts.append(r.choice(CLEAN)[1](r))

@@ -19,8 +19,8 @@ which this MIT-licensed, commercially used package cannot meet.
 
 The dataset has no IP, MAC, IBAN or coordinate labels, so recall for those
 categories is not scored here; ``eval/score.py`` covers them. Runs pii-mcp
-labels ``IP``, ``IBAN``, ``BIC``, ``MAC``, ``IMEI``, ``LOCATION`` or
-``LICENSE_PLATE`` get no per-group precision for the same reason; they still
+labels ``IP``, ``IBAN``, ``BIC``, ``MAC``, ``IMEI``, ``LOCATION``,
+``LICENSE_PLATE`` or ``DOB`` get no per-group precision for the same reason; they still
 count in ``no_gold_overlap_rate``.
 
 Scoring: each scrubbed text is aligned back to its source (see
