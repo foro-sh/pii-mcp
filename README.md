@@ -2,7 +2,7 @@
 
 Pattern-based PII redaction for MCP servers (regex + checksums). Masks emails,
 IBANs, cards, BICs, MACs, IMEIs, IPs, coordinates, BSNs, Belgian national
-register numbers, US SSNs and ITINs, UK National Insurance, NHS and VAT
+register numbers, US SSNs, ITINs and EINs, UK National Insurance, NHS and VAT
 numbers, German tax IDs, Dutch BTW-ids, Dutch and German passport/ID numbers,
 phones, street + house number addresses, Dutch and UK postcodes, and Dutch
 license plates in tool results. Also masks credentials (API keys, JWTs,
@@ -102,7 +102,7 @@ not stack a second in-process NER beside it.
 | Locatiegegevens                               | `location`                             | Decimal and DMS lat/lon         |
 | Financiële gegevens                           | `iban`, `credit_card`, `bic`, `vat_id` | NL BTW / DE USt-IdNr / UK VAT   |
 | BSN / nationaal ID                            | `bsn`, `passport`                      | NL passport/NIK; BE rijksregisternummer (nl pack); DE ID card/passport (de pack) |
-| Nationaal ID (US / UK)                        | `ssn`, `tax_id`                        | US SSN/ITIN, UK NINO (en pack)  |
+| Nationaal ID (US / UK)                        | `ssn`, `tax_id`                        | US SSN/ITIN/EIN, UK NINO (en pack) |
 | Gezondheidsgegevens (health ID)               | `ssn`                                  | UK NHS number, grouped (en)     |
 | Online / device IDs                           | `mac`, `imei`                          | IMEI: grouped forms + Luhn      |
 | Adres                                         | `address`                              | Street + number; NL/UK postcode |
