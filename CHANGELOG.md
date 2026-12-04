@@ -6,6 +6,33 @@
 * **rust:** mirror the US ITIN detector in pii-core ([f0323f8](https://github.com/foro-sh/pii-mcp/commit/f0323f8f2c8f03d70e98a923e36d6e71bede04b3)), closes [#62](https://github.com/foro-sh/pii-mcp/issues/62)
 * **typescript:** mirror the US ITIN detector in the js backend ([aad506e](https://github.com/foro-sh/pii-mcp/commit/aad506ed114c8cd3f00b04388e7ea786fa6f44f9)), closes [#62](https://github.com/foro-sh/pii-mcp/issues/62)
 
+## [1.14.0](https://github.com/foro-sh/pii-mcp/compare/v1.13.0...v1.14.0) (2026-12-04)
+
+
+### Features
+
+* accept "is" between a birth label and its date ([7b27ac7](https://github.com/foro-sh/pii-mcp/commit/7b27ac76273b6a35b4899dcec6f22fbbc8d17a97))
+* detect UK VAT numbers in the en pack ([0456638](https://github.com/foro-sh/pii-mcp/commit/0456638b0982f93c6c4ce0634c0903431c8767ae))
+* mask a date of birth that follows a birth label ([b523111](https://github.com/foro-sh/pii-mcp/commit/b523111953873efac02eec830259492022e8f722))
+* mask a date of birth that follows a birth label ([32d58eb](https://github.com/foro-sh/pii-mcp/commit/32d58eb6e0db5606dff5a872c21e58c9d9cf953d)), closes [#127](https://github.com/foro-sh/pii-mcp/issues/127)
+* **python:** detect UK VAT numbers in the en pack ([4fcb02e](https://github.com/foro-sh/pii-mcp/commit/4fcb02eb46d3d71e541a80d4e1bd3e49d7dbaab0))
+* **rust:** detect UK VAT numbers in the en pack ([705a5ca](https://github.com/foro-sh/pii-mcp/commit/705a5ca3e29cda2f8215de6a70a5e75d919d9b6d))
+* **typescript:** detect UK VAT numbers in the en pack ([7038b27](https://github.com/foro-sh/pii-mcp/commit/7038b270e86af09dd945bc6e65bee5c1a4888bb9))
+
+
+### Bug Fixes
+
+* accept html tags and underscore emphasis before a birth date ([ce6ba9f](https://github.com/foro-sh/pii-mcp/commit/ce6ba9f4400d6da4ef537ecaf6af47a138a6106d))
+* accept markup between a birth label and its date ([6a5b691](https://github.com/foro-sh/pii-mcp/commit/6a5b691057bd654484d933d172c854d3434b22e1))
+* **detectors:** mask a BSN grouped 4-2-3 ([39304f9](https://github.com/foro-sh/pii-mcp/commit/39304f98b3c6b65a90add98b0594444e27c9f481))
+* **detectors:** mask a BSN grouped 4-2-3 ([2521ac8](https://github.com/foro-sh/pii-mcp/commit/2521ac897a23de9d6334fefd840ed596e361d8a3))
+* **detectors:** mask a URL password up to the authority's last @ ([9919f98](https://github.com/foro-sh/pii-mcp/commit/9919f98f68f5c34fd92e9345f1b7e2340a8a50dc))
+* **detectors:** mask an NL phone with a spaced dash after the area code ([4dbf581](https://github.com/foro-sh/pii-mcp/commit/4dbf58139224863b84dec356cbd68e93e7fb1b9a))
+* **detectors:** mask an NL phone with a spaced dash after the area code ([9653522](https://github.com/foro-sh/pii-mcp/commit/96535225ed251d92d6695aaf6049e57548d46a4e))
+* **detectors:** mask the password in a URL's userinfo ([63f3ef9](https://github.com/foro-sh/pii-mcp/commit/63f3ef9d9bc80efd43f4202b500b3847a8ffe0f7))
+* **detectors:** mask the password in a URL's userinfo ([079f3c7](https://github.com/foro-sh/pii-mcp/commit/079f3c7781288fc20c1cc21210db0d26319b04bb))
+* widen date of birth labels and formats and run after the BE NRN ([d59e3c6](https://github.com/foro-sh/pii-mcp/commit/d59e3c675203ef978e8a78d4e1f632f8ef706001))
+
 ## [1.13.0](https://github.com/foro-sh/pii-mcp/compare/v1.12.0...v1.13.0) (2026-11-03)
 
 

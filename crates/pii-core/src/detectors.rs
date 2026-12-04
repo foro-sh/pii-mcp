@@ -43,6 +43,9 @@
 //! document type, optional MRZ check digit (weights 7-3-1, `A`=10 .. `Z`=35,
 //! mod 10) validated when present. See `checksum::de_passport_valid`. A hit
 //! next to `-` or before `=` is left alone, same guard as NINO.
+//! Date of birth (`date_of_birth`, per pack): a date right after a birth
+//! label on the same line; only the date is masked. Labels and date shapes
+//! match the Python module docstring.
 //! Secrets (`secret`, universal, runs first): vendor-prefixed keys and JWTs
 //! bounded by non-`[A-Za-z0-9_-]`, plus the credential after `Bearer` when it
 //! is 16+ chars with a digit or a non-initial uppercase letter.
@@ -76,6 +79,7 @@ pub enum PiiCategory {
     Person,
     Address,
     LicensePlate,
+    DateOfBirth,
     Secret,
 }
 
@@ -99,6 +103,7 @@ impl PiiCategory {
             Self::Person => "person",
             Self::Address => "address",
             Self::LicensePlate => "license_plate",
+            Self::DateOfBirth => "date_of_birth",
             Self::Secret => "secret",
         }
     }
@@ -2233,6 +2238,211 @@ fn scrub_nl_license_plate(text: &str) -> (Option<String>, u32) {
     )
 }
 
+const DOB_MONTHS: [&str; 43] = [
+    "january", "february", "march", "april", "may", "june", "july", "august",
+    "september", "october", "november", "december",
+    "januari", "februari", "maart", "mei", "juni", "juli", "augustus", "oktober",
+    "januar", "jänner", "februar", "märz", "mai", "dezember",
+    "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov",
+    "dec", "mrt", "okt", "mär", "mrz", "dez",
+];
+/// ``word`` as a pattern matching either case of each letter. Not ``(?i)``:
+/// Python folds ``ı`` and ``İ`` onto ``i``, Rust and JS do not.
+fn ci(word: &str) -> String {
+    word.chars()
+        .map(|c| {
+            let upper: String = c.to_uppercase().collect();
+            if upper == c.to_string() {
+                regex::escape(&upper)
+            } else {
+                format!("[{c}{upper}]")
+            }
+        })
+        .collect()
+}
+
+fn dob_sp() -> String {
+    format!(r"[ \t{}]", group_class(&GROUP_SPACES))
+}
+
+fn dob_spaces() -> String {
+    format!("{}{{1,3}}", dob_sp())
+}
+
+fn dob_re(labels: &str) -> Regex {
+    let sp = dob_sp();
+    let spaces = dob_spaces();
+    let dashes = group_class(&GROUP_DASHES);
+    let sep = format!(r"[-./{dashes}]{sp}?");
+    let months: Vec<String> = DOB_MONTHS.iter().map(|m| ci(m)).collect();
+    let month = format!(r"(?:{})\.?", months.join("|"));
+    let ordinal = format!(
+        "(?:{})",
+        ["st", "nd", "rd", "th"].map(ci).join("|")
+    );
+    let year = "(?:[0-9]{4}|['\u{2019}]?[0-9]{2})";
+    let of = ci("of");
+    let is = ci("is");
+    let date = [
+        format!(r"[0-9]{{4}}{sep}[0-9]{{1,2}}{sep}[0-9]{{1,2}}"),
+        format!(r"[0-9]{{4}}{sep}{month}{sep}[0-9]{{1,2}}"),
+        format!(r"[0-9]{{1,2}}{sep}[0-9]{{1,2}}{sep}{year}"),
+        format!(r"[0-9]{{4}}{sp}[0-9]{{1,2}}{sp}[0-9]{{1,2}}"),
+        format!(r"[0-9]{{1,2}}{sp}[0-9]{{1,2}}{sp}(?:[0-9]{{4}}|[0-9]{{2}})"),
+        format!(
+            r"[0-9]{{1,2}}(?:\.|{ordinal})?(?:{spaces}(?:{of}{spaces})?|{sep}){month}(?:,?{spaces}|{sep}){year}"
+        ),
+        format!(r"{month}{spaces}[0-9]{{1,2}}{ordinal}?,?{spaces}{year}"),
+        r"[0-9]{8}".to_string(),
+    ]
+    .join("|");
+    let gap_spaces = group_class(&GROUP_SPACES);
+    Regex::new(&format!(
+        r#"(?:{labels})(?:[ \t{gap_spaces}:=|"'`*_>\\\x{{2018}}\x{{2019}}\x{{201c}}\x{{201d}}\x{{201e}}\x{{ab}}\x{{bb}}{dashes}-]|</?[A-Za-z][A-Za-z0-9]{{0,9}}>){{0,24}}(?:{is}[tT]?{spaces})?({date})"#
+    ))
+    .unwrap()
+}
+
+fn dob_word_sep() -> String {
+    format!(r"[ _\t{}-]{{0,3}}", group_class(&GROUP_SPACES))
+}
+
+fn dob_en_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        let ws = dob_word_sep();
+        let (date, birth) = (ci("date"), ci("birth"));
+        dob_re(&format!(
+            r"{}\.?|{}|{date}{ws}{}{ws}{birth}|{birth}{ws}{date}|{}(?:{}{})?",
+            ci("d.o.b"),
+            ci("dob"),
+            ci("of"),
+            ci("born"),
+            dob_spaces(),
+            ci("on"),
+        ))
+    })
+}
+
+fn dob_nl_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        dob_re(&format!(
+            r"{}(?:{spaces}{})?|{}|{}(?:(?:-|{spaces})?{}|{spaces}{})?",
+            ci("geboren"),
+            ci("op"),
+            ci("geboortedatum"),
+            ci("geb."),
+            ci("datum"),
+            ci("op"),
+            spaces = dob_spaces(),
+        ))
+    })
+}
+
+fn dob_de_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        dob_re(&format!(
+            r"{}(?:{spaces}{})?|{}|{}(?:(?:-|{spaces})?{}|{spaces}{})?",
+            ci("geboren"),
+            ci("am"),
+            ci("geburtsdatum"),
+            ci("geb."),
+            ci("datum"),
+            ci("am"),
+            spaces = dob_spaces(),
+        ))
+    })
+}
+
+/// Day 1–31 and month 1–12, day and month accepted in either order. Eight
+/// bare digits are ``YYYYMMDD`` or day and month then a ``YYYY`` year.
+fn dob_date_valid(date: &str) -> bool {
+    let runs: Vec<&str> = date
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|r| !r.is_empty())
+        .collect();
+    let num = |r: &str| r.parse::<u32>().unwrap_or(0);
+    match runs.as_slice() {
+        [digits] => {
+            let year_first =
+                (1..=12).contains(&num(&digits[4..6])) && (1..=31).contains(&num(&digits[6..]));
+            year_first || dob_day_month_ok(num(&digits[..2]), num(&digits[2..4]))
+        }
+        [_, _] => runs
+            .iter()
+            .find(|r| r.len() <= 2)
+            .is_some_and(|r| (1..=31).contains(&num(r))),
+        [first, month, day] if first.len() == 4 => {
+            (1..=12).contains(&num(month)) && (1..=31).contains(&num(day))
+        }
+        [first, second, _] => dob_day_month_ok(num(first), num(second)),
+        _ => false,
+    }
+}
+
+fn dob_day_month_ok(first: u32, second: u32) -> bool {
+    (1..=31).contains(&first) && (1..=31).contains(&second) && first.min(second) <= 12
+}
+
+/// The label starts a word (``_`` before it is fine), and the date is not
+/// the head of a longer number.
+fn dob_bounds_ok(text: &str, start: usize, end: usize) -> bool {
+    if text[..start].chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric()) {
+        return false;
+    }
+    let mut after = text[end..].chars();
+    match after.next() {
+        Some(c) if c.is_ascii_digit() => false,
+        Some(c) if "-./".contains(c) || GROUP_DASHES.contains(&c) => {
+            !after.next().is_some_and(|d| d.is_ascii_digit())
+        }
+        _ => true,
+    }
+}
+
+fn scrub_dob(text: &str, pattern: &Regex) -> (Option<String>, u32) {
+    let mut count = 0u32;
+    let mut out: Option<String> = None;
+    let mut last = 0usize;
+    let mut pos = 0usize;
+    while let Some(caps) = pattern.captures_at(text, pos) {
+        let whole = caps.get(0).unwrap();
+        let date = caps.get(1).unwrap();
+        if !(dob_bounds_ok(text, whole.start(), date.end()) && dob_date_valid(date.as_str())) {
+            pos = whole.start() + 1;
+            continue;
+        }
+        let buf = out.get_or_insert_with(|| String::with_capacity(text.len()));
+        buf.push_str(&text[last..date.start()]);
+        let (rep, masked) = emit("[DATE_OF_BIRTH]", date.as_str());
+        buf.push_str(&rep);
+        last = date.end();
+        pos = date.end();
+        count += u32::from(masked);
+    }
+    match out {
+        None => (None, 0),
+        Some(mut buf) => {
+            buf.push_str(&text[last..]);
+            (Some(buf), count)
+        }
+    }
+}
+
+fn scrub_dob_en(text: &str) -> (Option<String>, u32) {
+    scrub_dob(text, dob_en_re())
+}
+
+fn scrub_dob_nl(text: &str) -> (Option<String>, u32) {
+    scrub_dob(text, dob_nl_re())
+}
+
+fn scrub_dob_de(text: &str) -> (Option<String>, u32) {
+    scrub_dob(text, dob_de_re())
+}
+
 fn secret_prefix_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -2412,6 +2622,18 @@ fn build_detectors(mask: u8) -> Vec<Detector> {
             category: PiiCategory::Bsn,
             scrub: scrub_be_nrn,
         });
+    }
+    for (on, scrub) in [
+        (has_en, scrub_dob_en as ScrubFn),
+        (has_nl, scrub_dob_nl),
+        (has_de, scrub_dob_de),
+    ] {
+        if on {
+            pack.push(Detector {
+                category: PiiCategory::DateOfBirth,
+                scrub,
+            });
+        }
     }
     // National phone forms (trunk ``0`` + area code) before bare-digit IDs, so
     // BSN does not take the subscriber part of ``040 78703244``.

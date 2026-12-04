@@ -1,11 +1,12 @@
 """Language packs and scrub walk for pattern-based detectors.
 
-Universal detectors (secret, email, IBAN, credit card, BIC, MAC, IMEI, IP, location)
-always run. Locale packs add national IDs / phone shapes / NL and UK postcodes /
-kentekens / VAT IDs / passport numbers. Counts always include every
-``PiiType`` key (0 when unused). ``person`` stays 0 until key-aware masking
-lands (issue #52); in-process NER is out of scope. ``address`` counts street
-+ house number hits and NL / UK postcodes.
+Universal detectors (secret, email, IBAN, credit card, BIC, MAC, IMEI, IP,
+location) always run. Locale packs add national IDs / phone shapes / NL and
+UK postcodes / kentekens / VAT IDs / passport numbers / labelled dates of
+birth. Counts always include every ``PiiType`` key (0 when unused).
+``person`` stays 0 until key-aware masking lands (issue #52); in-process NER
+is out of scope. ``address`` counts street + house number hits and NL / UK
+postcodes.
 
 ``MAX_SCRUB_BYTES`` matches foro-proxy (32 MiB). Oversize raises
 ``PiiScrubError`` so callers withhold rather than forward unscrubbed text.
@@ -13,16 +14,18 @@ lands (issue #52); in-process NER is out of scope. ``address`` counts street
 Detector pack order (see ``_detectors_for``): universal → international phone
 (when any pack is active, before national IDs so ``+31(0)6…`` is not eaten by
 SSN) → UK NHS number when ``en`` (its ``3-3-4`` shape is a NANP number, and
-an NL trunk-``0`` phone match can start in its middle group) → locale phone
-forms (before BSN takes the subscriber part of ``040 78703244``) →
-checksum/rule-backed national IDs (DE IdNr before BSN, BSN before SSN when
-both packs are on, US ITIN before SSN; DE USt-IdNr and NL BTW before BSN,
-DE/NL passport after) → street + house number per pack (en, de, nl) →
-postcode per pack → kenteken when ``nl``. The BE rijksregisternummer runs
-before the locale phone forms when ``nl``: its grouped tail is an NL or DE
-national phone shape. The UK VAT number runs right after the universal
-detectors when ``en``: the international phone form reads ``GB 001 7891 92``
-as a ``00`` dial prefix, and BSN / SSN take the bare body of ``GB 123456782``.
+an NL trunk-``0`` phone match can start in its middle group) → BE
+rijksregisternummer when ``nl`` (its grouped tail is an NL or DE national
+phone shape, and its head a date) → labelled date of birth per pack (en, nl,
+de; before the locale phone forms and national IDs so no date part is taken
+as a phone or ID) → locale phone forms (before BSN takes the subscriber part
+of ``040 78703244``) → checksum/rule-backed national IDs (DE IdNr before BSN,
+BSN before SSN when both packs are on, US ITIN before SSN; DE USt-IdNr and
+NL BTW before BSN, DE/NL passport after) → street + house number per pack
+(en, de, nl) → postcode per pack → kenteken when ``nl``.
+The UK VAT number runs right after the universal detectors when ``en``:
+the international phone form reads ``GB 001 7891 92`` as a ``00`` dial
+prefix, and BSN / SSN take the bare body of ``GB 123456782``.
 The US EIN runs after SSN when ``en``.
 
 MCP binary content is left unscrubbed (foro-pii ``binaryKey`` parity): on an
@@ -55,6 +58,9 @@ from pii_mcp.detectors import (
     bsn_detector,
     de_passport_detector,
     de_vat_detector,
+    dob_de_detector,
+    dob_en_detector,
+    dob_nl_detector,
     ein_detector,
     gb_vat_detector,
     itin_detector,
@@ -94,6 +100,7 @@ PiiType = Literal[
     "person",
     "address",
     "license_plate",
+    "date_of_birth",
     "secret",
 ]
 
@@ -115,6 +122,7 @@ PII_TYPES: tuple[PiiType, ...] = (
     "person",
     "address",
     "license_plate",
+    "date_of_birth",
     "secret",
 )
 
@@ -254,6 +262,12 @@ def _detectors_for(languages: Sequence[str] | None) -> tuple[Detector, ...]:
         pack.append(nhs_detector)
     if "nl" in langs:
         pack.append(be_nrn_detector)
+    if "en" in langs:
+        pack.append(dob_en_detector)
+    if "nl" in langs:
+        pack.append(dob_nl_detector)
+    if "de" in langs:
+        pack.append(dob_de_detector)
     # National phone forms (trunk ``0`` + area code) before bare-digit IDs, so
     # BSN does not take the subscriber part of ``040 78703244``.
     if "nl" in langs:
