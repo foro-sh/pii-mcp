@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from pii_mcp import PiiScrubError, scrub_text
+from pii_mcp import PiiScrubError, scrub_payload, scrub_text
 
 
 class TestEmail:
@@ -1159,6 +1159,153 @@ class TestStreetAddress:
         assert time.perf_counter() - started < 5
 
 
+class TestDob:
+    def test_masks_date_after_en_label_keeps_label(self) -> None:
+        result = scrub_text("Employee: Fatima Bouzid\nDOB: 1990-04-23")
+        assert result["text"] == "Employee: Fatima Bouzid\nDOB: [DATE_OF_BIRTH]"
+        assert result["counts"]["date_of_birth"] == 1
+
+    def test_masks_nl_example_from_issue(self) -> None:
+        result = scrub_text("Paspoort NWR5L3J81, geboren 14-07-1988 te Utrecht", languages=["nl"])
+        assert result["text"] == "Paspoort [PASSPORT], geboren [DATE_OF_BIRTH] te Utrecht"
+        assert result["counts"]["date_of_birth"] == 1
+
+    def test_masks_every_label_form(self) -> None:
+        cases = [
+            ("D.O.B. 31/12/1999", ["en"]),
+            ("date of birth: 23 April 1990", ["en"]),
+            ("Birth date | 04/23/1990", ["en"]),
+            ("born on April 23, 1990", ["en"]),
+            ("born 23rd of April 1990", ["en"]),
+            ('{"date_of_birth": "1990-04-23"}', ["en"]),
+            ("birthDate=1990-4-3", ["en"]),
+            ("patient_dob: 23-4-90", ["en"]),
+            ("geboren op 14 juli 1988", ["nl"]),
+            ("Geboortedatum: 14.07.1988", ["nl"]),
+            ("geb. 14-7-1988", ["nl"]),
+            ("geboren am 23. März 1990", ["de"]),
+            ("Geburtsdatum: 23.04.1990", ["de"]),
+            ("geb. 23. Apr. 1990", ["de"]),
+        ]
+        for text, languages in cases:
+            result = scrub_text(text, languages=languages)
+            assert result["counts"]["date_of_birth"] == 1, text
+            assert not any(ch.isdigit() for ch in result["text"]), (text, result["text"])
+
+    def test_leaves_unlabelled_and_far_dates(self) -> None:
+        for text in [
+            "invoice date 14-07-1988",
+            "reborn 14-07-1988",
+            "DOB unknown, born in 1990",
+            "Date of birth\n1990-04-23",
+            "geboren in Utrecht op 14-07-1988",
+            "DOB: island 1990",
+        ]:
+            assert scrub_text(text, languages=["en", "nl", "de"])["text"] == text
+
+    def test_rejects_impossible_dates(self) -> None:
+        for text in ["DOB 13-13-1999", "DOB 1990-13-01", "DOB 32 April 1990", "DOB 0/5/1990"]:
+            assert scrub_text(text, languages=["en"])["counts"]["date_of_birth"] == 0, text
+
+    def test_labels_follow_the_language_pack(self) -> None:
+        assert scrub_text("geboren 14-07-1988", languages=["en"])["counts"]["date_of_birth"] == 0
+        assert scrub_text("DOB 1990-04-23", languages=["nl"])["counts"]["date_of_birth"] == 0
+        assert scrub_text("geboren am 14.07.1988", languages=["de"])["counts"]["date_of_birth"] == 1
+
+    def test_leaves_rijksregisternummer_to_its_detector(self) -> None:
+        result = scrub_text("geboren 85.07.30-033.28 geboren 85.07.30 033.28", languages=["nl"])
+        assert result["text"] == "geboren [BSN] geboren [BSN]"
+        assert result["counts"]["date_of_birth"] == 0
+
+    def test_masks_more_labels_and_date_forms(self) -> None:
+        cases = [
+            ("Date Of  Birth: 14/07/1988", ["en"]),
+            ("geb.datum 14-07-1988", ["nl"]),
+            ("Geb.-Datum: 14.07.1988", ["de"]),
+            ("DOB: 23-Apr-1990", ["en"]),
+            ("DOB 23-apr-90", ["en"]),
+            ("DOB 1990-Apr-23", ["en"]),
+            ("DOB 19900423", ["en"]),
+            ("geboortedatum 14071988", ["nl"]),
+            ("born May 5 '88", ["en"]),
+            ("DOB 23 04 1990", ["en"]),
+            ("geb. 23. 04. 1990", ["de"]),
+            ("DOB 23\u201304\u20131990", ["en"]),
+            ("DOB\u202f14\u00a0Jul\u20091988", ["en"]),
+            ("GEBOREN OP 1 MÄRZ 1990", ["nl", "de"]),
+            ("date of birth is 12 March 1985", ["en"]),
+            ("Born on: March 12, 1985", ["en"]),
+            ("geboortedatum is 12 maart 1985", ["nl"]),
+            ("Geburtsdatum ist 12.03.1985", ["de"]),
+        ]
+        for text, languages in cases:
+            result = scrub_text(text, languages=languages)
+            assert result["counts"]["date_of_birth"] == 1, text
+            assert not any(ch.isdigit() for ch in result["text"]), (text, result["text"])
+
+    def test_rejected_date_does_not_hide_the_next(self) -> None:
+        result = scrub_text("DOB 13-13-1999 DOB 12-12-1999", languages=["en"])
+        assert result["text"] == "DOB 13-13-1999 DOB [DATE_OF_BIRTH]"
+
+    def test_gap_between_label_and_date_is_at_most_24(self) -> None:
+        assert scrub_text("DOB" + " " * 24 + "14-07-1988", languages=["en"])["counts"]["date_of_birth"] == 1
+        text = "DOB" + " " * 25 + "14-07-1988"
+        assert scrub_text(text, languages=["en"])["text"] == text
+
+    def test_compact_date_must_be_a_valid_date(self) -> None:
+        for text in ["dob 12345678", "dob 19901323"]:
+            assert scrub_text(text, languages=["en"])["counts"]["date_of_birth"] == 0, text
+
+    def test_date_followed_by_more_digits_is_left(self) -> None:
+        for text in ["DOB 14-07-1988-5", "DOB 14-07-19885", "DOB 14-07-1988\u20135"]:
+            assert scrub_text(text, languages=["en"])["counts"]["date_of_birth"] == 0, text
+
+    def test_markup_and_quotes_between_label_and_date(self) -> None:
+        cases = [
+            ("**Date of Birth:** 23 April 1990", "**Date of Birth:** [DATE_OF_BIRTH]"),
+            ("- **DOB**: 1990-04-23", "- **DOB**: [DATE_OF_BIRTH]"),
+            ("dob: \u201c1990-04-23\u201d", "dob: \u201c[DATE_OF_BIRTH]\u201d"),
+            ("DOB: `1990-04-23`", "DOB: `[DATE_OF_BIRTH]`"),
+            ("<dob>1990-04-23</dob>", "<dob>[DATE_OF_BIRTH]</dob>"),
+            ('{\\"dob\\":\\"1990-04-23\\"}', '{\\"dob\\":\\"[DATE_OF_BIRTH]\\"}'),
+        ]
+        for text, want in cases:
+            assert scrub_text(text, languages=["en"])["text"] == want, text
+
+    def test_abbreviated_label_with_preposition_and_quoted_short_year(self) -> None:
+        assert scrub_text("geb. am 23.04.1990", languages=["de"])["text"] == "geb. am [DATE_OF_BIRTH]"
+        assert scrub_text("geb. op 14-07-1988", languages=["nl"])["text"] == "geb. op [DATE_OF_BIRTH]"
+        assert scrub_text("geb. 14-7-'88, DOB 4/23/'90", languages=["nl", "en"])["counts"]["date_of_birth"] == 2
+
+    def test_markdown_emphasis_and_html_tags_between_label_and_date(self) -> None:
+        cases = [
+            ("_DOB_: 1990-04-23 __Date of birth:__ 23 April 1990", ["en"], "_DOB_: [DATE_OF_BIRTH] __Date of birth:__ [DATE_OF_BIRTH]"),
+            ("<b>DOB:</b> 1990-04-23 <td>DOB</td><td>23/04/1990</td>", ["en"], "<b>DOB:</b> [DATE_OF_BIRTH] <td>DOB</td><td>[DATE_OF_BIRTH]</td>"),
+            ("<dt>Date of birth</dt><dd>1990-04-23</dd>", ["en"], "<dt>Date of birth</dt><dd>[DATE_OF_BIRTH]</dd>"),
+            ("Patient: Max Müller, Geb. Datum: 14.07.1988", ["de"], "Patient: Max Müller, Geb. Datum: [DATE_OF_BIRTH]"),
+            ("DOB 14 07 88 DOB 1990 04 23", ["en"], "DOB [DATE_OF_BIRTH] DOB [DATE_OF_BIRTH]"),
+        ]
+        for text, languages, want in cases:
+            assert scrub_text(text, languages=languages)["text"] == want, text
+
+    def test_json_key_is_not_a_label(self) -> None:
+        payload = {"dob": "1990-04-23", "note": "DOB: 1990-04-23"}
+        assert scrub_payload(payload, languages=["en"])["payload"] == {
+            "dob": "1990-04-23",
+            "note": "DOB: [DATE_OF_BIRTH]",
+        }
+
+    def test_dotless_and_dotted_i_do_not_match_i(self) -> None:
+        text = "Date of bırth: 14-07-1988; BİRTH DATE 14-07-1988; born 5 Aprıl 1990"
+        assert scrub_text(text, languages=["en"])["text"] == text
+
+    def test_dob_type_can_be_excluded(self) -> None:
+        text = "DOB: 1990-04-23"
+        result = scrub_text(text, languages=["en"], types=["email"])
+        assert result["text"] == text
+        assert result["counts"]["date_of_birth"] == 0
+
+
 class TestNlLicensePlate:
     def test_masks_sidecode_4(self) -> None:
         result = scrub_text("auto X-123-YZ wacht, kenteken AB-12-CD gezien", languages=["nl"])
@@ -1203,6 +1350,7 @@ class TestMultiple:
             "person": 0,
             "address": 0,
             "license_plate": 0,
+            "date_of_birth": 0,
             "secret": 0,
         }
 

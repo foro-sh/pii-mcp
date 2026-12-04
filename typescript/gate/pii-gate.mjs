@@ -26,6 +26,7 @@ var PII_TYPES = [
   "person",
   "address",
   "license_plate",
+  "date_of_birth",
   "secret"
 ];
 var DEFAULT_LANGUAGES = ["en", "nl"];
@@ -1195,6 +1196,157 @@ var nlLicensePlateDetector = {
   type: "license_plate",
   scrub: scrubNlLicensePlate
 };
+var DOB_MONTHS = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+  "januari",
+  "februari",
+  "maart",
+  "mei",
+  "juni",
+  "juli",
+  "augustus",
+  "oktober",
+  "januar",
+  "j\xE4nner",
+  "februar",
+  "m\xE4rz",
+  "mai",
+  "dezember",
+  "jan",
+  "feb",
+  "mar",
+  "apr",
+  "jun",
+  "jul",
+  "aug",
+  "sep",
+  "sept",
+  "oct",
+  "nov",
+  "dec",
+  "mrt",
+  "okt",
+  "m\xE4r",
+  "mrz",
+  "dez"
+];
+function ci(word) {
+  return [...word].map((c) => {
+    const upper = c.toUpperCase();
+    if (upper !== c) return `[${c}${upper}]`;
+    return /[.*+?^${}()|[\]\\]/.test(c) ? `\\${c}` : c;
+  }).join("");
+}
+var DOB_SP = String.raw`[ \t${GROUP_SPACES}]`;
+var DOB_SPACES = `${DOB_SP}{1,3}`;
+var DOB_SEP = String.raw`[\-./${GROUP_DASHES}]${DOB_SP}?`;
+var DOB_MONTH = String.raw`(?:${DOB_MONTHS.map(ci).join("|")})\.?`;
+var DOB_ORDINAL = `(?:${["st", "nd", "rd", "th"].map(ci).join("|")})`;
+var DOB_YEAR = String.raw`(?:[0-9]{4}|['’]?[0-9]{2})`;
+var DOB_DATE = [
+  String.raw`[0-9]{4}${DOB_SEP}[0-9]{1,2}${DOB_SEP}[0-9]{1,2}`,
+  String.raw`[0-9]{4}${DOB_SEP}${DOB_MONTH}${DOB_SEP}[0-9]{1,2}`,
+  String.raw`[0-9]{1,2}${DOB_SEP}[0-9]{1,2}${DOB_SEP}${DOB_YEAR}`,
+  String.raw`[0-9]{4}${DOB_SP}[0-9]{1,2}${DOB_SP}[0-9]{1,2}`,
+  String.raw`[0-9]{1,2}${DOB_SP}[0-9]{1,2}${DOB_SP}(?:[0-9]{4}|[0-9]{2})`,
+  String.raw`[0-9]{1,2}(?:\.|${DOB_ORDINAL})?(?:${DOB_SPACES}(?:${ci("of")}${DOB_SPACES})?|${DOB_SEP})` + String.raw`${DOB_MONTH}(?:,?${DOB_SPACES}|${DOB_SEP})${DOB_YEAR}`,
+  String.raw`${DOB_MONTH}${DOB_SPACES}[0-9]{1,2}${DOB_ORDINAL}?,?${DOB_SPACES}${DOB_YEAR}`,
+  String.raw`[0-9]{8}`
+].join("|");
+var DOB_GAP = String.raw`(?:[ \t${GROUP_SPACES}:=|"'${"`"}*_>\\\u2018\u2019\u201c\u201d\u201e\xab\xbb${GROUP_DASHES}\-]` + String.raw`|<\/?[A-Za-z][A-Za-z0-9]{0,9}>){0,24}`;
+var DOB_WORD_SEP = String.raw`[ _\t${GROUP_SPACES}\-]{0,3}`;
+function dobRe(labels) {
+  return new RegExp(
+    `(?:${labels})${DOB_GAP}(?:${ci("is")}[tT]?${DOB_SPACES})?(${DOB_DATE})`,
+    "gu"
+  );
+}
+var DOB_EN_RE = dobRe(
+  String.raw`${ci("d.o.b")}\.?|${ci("dob")}` + `|${ci("date")}${DOB_WORD_SEP}${ci("of")}${DOB_WORD_SEP}${ci("birth")}|${ci("birth")}${DOB_WORD_SEP}${ci("date")}|${ci("born")}(?:${DOB_SPACES}${ci("on")})?`
+);
+var DOB_NL_RE = dobRe(
+  `${ci("geboren")}(?:${DOB_SPACES}${ci("op")})?|${ci("geboortedatum")}|${ci("geb.")}(?:(?:-|${DOB_SPACES})?${ci("datum")}|${DOB_SPACES}${ci("op")})?`
+);
+var DOB_DE_RE = dobRe(
+  `${ci("geboren")}(?:${DOB_SPACES}${ci("am")})?|${ci("geburtsdatum")}|${ci("geb.")}(?:(?:-|${DOB_SPACES})?${ci("datum")}|${DOB_SPACES}${ci("am")})?`
+);
+function dobDayMonthOk(first, second) {
+  return first >= 1 && first <= 31 && second >= 1 && second <= 31 && Math.min(first, second) <= 12;
+}
+function dobDateValid(date) {
+  const runs = date.match(/[0-9]+/g);
+  const numbers = runs.map(Number);
+  if (runs.length === 1) {
+    const d = runs[0];
+    const month = Number(d.slice(4, 6));
+    const day = Number(d.slice(6));
+    const yearFirst = month >= 1 && month <= 12 && day >= 1 && day <= 31;
+    return yearFirst || dobDayMonthOk(Number(d.slice(0, 2)), Number(d.slice(2, 4)));
+  }
+  if (runs.length === 2) {
+    const day = Number(runs.find((r) => r.length <= 2));
+    return day >= 1 && day <= 31;
+  }
+  if (runs[0].length === 4) {
+    return numbers[1] >= 1 && numbers[1] <= 12 && numbers[2] >= 1 && numbers[2] <= 31;
+  }
+  return dobDayMonthOk(numbers[0], numbers[1]);
+}
+var DOB_TAIL_SEP_RE = new RegExp(`[\\-./${GROUP_DASHES}]`, "u");
+function dobBoundsOk(text, start, end) {
+  if (start > 0 && /[A-Za-z0-9]/.test(text[start - 1])) {
+    return false;
+  }
+  if (isAsciiDigit(text[end])) {
+    return false;
+  }
+  return !(DOB_TAIL_SEP_RE.test(text[end] ?? "") && isAsciiDigit(text[end + 1]));
+}
+function makeDobDetector(pattern) {
+  return {
+    type: "date_of_birth",
+    scrub(text) {
+      const re = cloneRegExp(pattern);
+      let count = 0;
+      const parts = [];
+      let last = 0;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        const date = m[1];
+        const end = m.index + m[0].length;
+        const start = end - date.length;
+        if (!(dobBoundsOk(text, m.index, end) && dobDateValid(date))) {
+          re.lastIndex = m.index + 1;
+          continue;
+        }
+        const r = mask("[DATE_OF_BIRTH]", date);
+        parts.push(text.slice(last, start));
+        parts.push(r.text);
+        last = end;
+        if (r.masked) count += 1;
+      }
+      if (parts.length === 0) {
+        return { text, count: 0 };
+      }
+      parts.push(text.slice(last));
+      return { text: parts.join(""), count };
+    }
+  };
+}
+var dobEnDetector = makeDobDetector(DOB_EN_RE);
+var dobNlDetector = makeDobDetector(DOB_NL_RE);
+var dobDeDetector = makeDobDetector(DOB_DE_RE);
 var SECRET_PREFIX_RE = new RegExp(
   [
     "sk-[A-Za-z0-9_-]{20,}",
@@ -1320,6 +1472,15 @@ function detectorsFor(languages) {
   }
   if (langs.includes("nl")) {
     pack.push(beNrnDetector);
+  }
+  if (langs.includes("en")) {
+    pack.push(dobEnDetector);
+  }
+  if (langs.includes("nl")) {
+    pack.push(dobNlDetector);
+  }
+  if (langs.includes("de")) {
+    pack.push(dobDeDetector);
   }
   if (langs.includes("nl")) {
     pack.push(phoneNlDetector);

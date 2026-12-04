@@ -135,6 +135,17 @@
  *   with another separator in the remaining gap (``85.07.30.033 28``,
  *   ``85 07.30.033.28``) are an IPv4 shape, which the universal IP detector
  *   masks first.
+ * - Date of birth (``date_of_birth``): a date right after a birth label on
+ *   the same line (``en`` DOB / D.O.B. / date of birth / birth date / born
+ *   (on); ``nl`` geboren (op) / geboortedatum / geb. (op) / geb.datum;
+ *   ``de`` geboren (am) / Geburtsdatum / geb. (am) / Geb.-Datum / Geb.
+ *   Datum; any case, English words joined by up to three spaces, ``_`` or
+ *   ``-``, or nothing). Numeric ``Y-M-D`` / ``D-M-Y`` / ``M-D-Y`` (also
+ *   spaced, or eight bare digits) or a month name with a day and year;
+ *   markup, short tags and an ``is`` / ``ist`` may sit between label and
+ *   date. Only the date is masked. A date followed by more digits is left
+ *   alone. A payload key is not a label: ``scrubPayload`` scrubs each value
+ *   on its own. Same rules as the Python module docstring.
  * - Secrets (``secret``, runs first): vendor-prefixed keys and JWTs bounded by
  *   non-``[A-Za-z0-9_-]``, plus the credential after ``Bearer`` (any case)
  *   when it is 16+ chars with a digit or a non-initial uppercase letter.
@@ -164,6 +175,7 @@ export type PiiCategory =
   | "phone"
   | "address"
   | "license_plate"
+  | "date_of_birth"
   | "secret";
 
 export interface Detector {
@@ -1731,6 +1743,152 @@ export const nlLicensePlateDetector: Detector = {
   type: "license_plate",
   scrub: scrubNlLicensePlate,
 };
+
+const DOB_MONTHS = [
+  "january", "february", "march", "april", "may", "june", "july", "august",
+  "september", "october", "november", "december",
+  "januari", "februari", "maart", "mei", "juni", "juli", "augustus", "oktober",
+  "januar", "jänner", "februar", "märz", "mai", "dezember",
+  "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov",
+  "dec", "mrt", "okt", "mär", "mrz", "dez",
+];
+/**
+ * ``word`` as a pattern matching either case of each letter. Not the ``i``
+ * flag: Python's ``re.IGNORECASE`` folds ``ı`` and ``İ`` onto ``i``, Rust and
+ * JS do not.
+ */
+function ci(word: string): string {
+  return [...word]
+    .map((c) => {
+      const upper = c.toUpperCase();
+      if (upper !== c) return `[${c}${upper}]`;
+      return /[.*+?^${}()|[\]\\]/.test(c) ? `\\${c}` : c;
+    })
+    .join("");
+}
+
+const DOB_SP = String.raw`[ \t${GROUP_SPACES}]`;
+const DOB_SPACES = `${DOB_SP}{1,3}`;
+const DOB_SEP = String.raw`[\-./${GROUP_DASHES}]${DOB_SP}?`;
+const DOB_MONTH = String.raw`(?:${DOB_MONTHS.map(ci).join("|")})\.?`;
+const DOB_ORDINAL = `(?:${["st", "nd", "rd", "th"].map(ci).join("|")})`;
+const DOB_YEAR = String.raw`(?:[0-9]{4}|['’]?[0-9]{2})`;
+const DOB_DATE = [
+  String.raw`[0-9]{4}${DOB_SEP}[0-9]{1,2}${DOB_SEP}[0-9]{1,2}`,
+  String.raw`[0-9]{4}${DOB_SEP}${DOB_MONTH}${DOB_SEP}[0-9]{1,2}`,
+  String.raw`[0-9]{1,2}${DOB_SEP}[0-9]{1,2}${DOB_SEP}${DOB_YEAR}`,
+  String.raw`[0-9]{4}${DOB_SP}[0-9]{1,2}${DOB_SP}[0-9]{1,2}`,
+  String.raw`[0-9]{1,2}${DOB_SP}[0-9]{1,2}${DOB_SP}(?:[0-9]{4}|[0-9]{2})`,
+  String.raw`[0-9]{1,2}(?:\.|${DOB_ORDINAL})?(?:${DOB_SPACES}(?:${ci("of")}${DOB_SPACES})?|${DOB_SEP})` +
+    String.raw`${DOB_MONTH}(?:,?${DOB_SPACES}|${DOB_SEP})${DOB_YEAR}`,
+  String.raw`${DOB_MONTH}${DOB_SPACES}[0-9]{1,2}${DOB_ORDINAL}?,?${DOB_SPACES}${DOB_YEAR}`,
+  String.raw`[0-9]{8}`,
+].join("|");
+const DOB_GAP =
+  String.raw`(?:[ \t${GROUP_SPACES}:=|"'${"`"}*_>\\\u2018\u2019\u201c\u201d\u201e\xab\xbb${GROUP_DASHES}\-]` +
+  String.raw`|<\/?[A-Za-z][A-Za-z0-9]{0,9}>){0,24}`;
+const DOB_WORD_SEP = String.raw`[ _\t${GROUP_SPACES}\-]{0,3}`;
+
+function dobRe(labels: string): RegExp {
+  return new RegExp(
+    `(?:${labels})${DOB_GAP}(?:${ci("is")}[tT]?${DOB_SPACES})?(${DOB_DATE})`,
+    "gu",
+  );
+}
+
+const DOB_EN_RE = dobRe(
+  String.raw`${ci("d.o.b")}\.?|${ci("dob")}` +
+    `|${ci("date")}${DOB_WORD_SEP}${ci("of")}${DOB_WORD_SEP}${ci("birth")}` +
+    `|${ci("birth")}${DOB_WORD_SEP}${ci("date")}|${ci("born")}(?:${DOB_SPACES}${ci("on")})?`,
+);
+const DOB_NL_RE = dobRe(
+  `${ci("geboren")}(?:${DOB_SPACES}${ci("op")})?|${ci("geboortedatum")}` +
+    `|${ci("geb.")}(?:(?:-|${DOB_SPACES})?${ci("datum")}|${DOB_SPACES}${ci("op")})?`,
+);
+const DOB_DE_RE = dobRe(
+  `${ci("geboren")}(?:${DOB_SPACES}${ci("am")})?|${ci("geburtsdatum")}` +
+    `|${ci("geb.")}(?:(?:-|${DOB_SPACES})?${ci("datum")}|${DOB_SPACES}${ci("am")})?`,
+);
+
+function dobDayMonthOk(first: number, second: number): boolean {
+  return first >= 1 && first <= 31 && second >= 1 && second <= 31 && Math.min(first, second) <= 12;
+}
+
+/**
+ * Day 1–31 and month 1–12, day and month accepted in either order. Eight bare
+ * digits are ``YYYYMMDD`` or day and month then a ``YYYY`` year.
+ */
+function dobDateValid(date: string): boolean {
+  const runs = date.match(/[0-9]+/g)!;
+  const numbers = runs.map(Number);
+  if (runs.length === 1) {
+    const d = runs[0]!;
+    const month = Number(d.slice(4, 6));
+    const day = Number(d.slice(6));
+    const yearFirst = month >= 1 && month <= 12 && day >= 1 && day <= 31;
+    return yearFirst || dobDayMonthOk(Number(d.slice(0, 2)), Number(d.slice(2, 4)));
+  }
+  if (runs.length === 2) {
+    const day = Number(runs.find((r) => r.length <= 2));
+    return day >= 1 && day <= 31;
+  }
+  if (runs[0]!.length === 4) {
+    return numbers[1]! >= 1 && numbers[1]! <= 12 && numbers[2]! >= 1 && numbers[2]! <= 31;
+  }
+  return dobDayMonthOk(numbers[0]!, numbers[1]!);
+}
+
+const DOB_TAIL_SEP_RE = new RegExp(`[\\-./${GROUP_DASHES}]`, "u");
+
+/**
+ * The label starts a word (``_`` before it is fine), and the date is not the
+ * head of a longer number.
+ */
+function dobBoundsOk(text: string, start: number, end: number): boolean {
+  if (start > 0 && /[A-Za-z0-9]/.test(text[start - 1]!)) {
+    return false;
+  }
+  if (isAsciiDigit(text[end])) {
+    return false;
+  }
+  return !(DOB_TAIL_SEP_RE.test(text[end] ?? "") && isAsciiDigit(text[end + 1]));
+}
+
+function makeDobDetector(pattern: RegExp): Detector {
+  return {
+    type: "date_of_birth",
+    scrub(text: string): { text: string; count: number } {
+      const re = cloneRegExp(pattern);
+      let count = 0;
+      const parts: string[] = [];
+      let last = 0;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(text)) !== null) {
+        const date = m[1]!;
+        const end = m.index + m[0].length;
+        const start = end - date.length;
+        if (!(dobBoundsOk(text, m.index, end) && dobDateValid(date))) {
+          re.lastIndex = m.index + 1;
+          continue;
+        }
+        const r = mask("[DATE_OF_BIRTH]", date);
+        parts.push(text.slice(last, start));
+        parts.push(r.text);
+        last = end;
+        if (r.masked) count += 1;
+      }
+      if (parts.length === 0) {
+        return { text, count: 0 };
+      }
+      parts.push(text.slice(last));
+      return { text: parts.join(""), count };
+    },
+  };
+}
+
+export const dobEnDetector = makeDobDetector(DOB_EN_RE);
+export const dobNlDetector = makeDobDetector(DOB_NL_RE);
+export const dobDeDetector = makeDobDetector(DOB_DE_RE);
 
 const SECRET_PREFIX_RE = new RegExp(
   [

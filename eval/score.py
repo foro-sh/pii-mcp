@@ -38,7 +38,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "eval"))
 
-from generators import AMBIGUOUS, CLEAN, PII, TEMPLATES  # noqa: E402
+from generators import (  # noqa: E402
+    AMBIGUOUS,
+    CLEAN,
+    GENERATOR_PREFIXES,
+    PII,
+    TEMPLATES,
+)
 
 from pii_mcp import scrub_text  # noqa: E402
 
@@ -49,7 +55,7 @@ PERF_BUDGET = 1.15  # allowed slowdown vs baseline
 REDOS_LIMIT_S = 2.0
 PLACEHOLDER_RE = re.compile(
     r"\[(?:EMAIL|IBAN|CREDIT_CARD|BIC|MAC|IMEI|IP|LOCATION|BSN|SSN|TAX_ID|VAT_ID"
-    r"|PASSPORT|PHONE|PERSON|ADDRESS|LICENSE_PLATE|SECRET)\]"
+    r"|PASSPORT|PHONE|PERSON|ADDRESS|LICENSE_PLATE|DATE_OF_BIRTH|SECRET)\]"
 )
 DEFAULT_LANGS = ["en", "nl"]
 ALL_LANGS = ["en", "nl", "de"]
@@ -87,11 +93,14 @@ def build(seed: int, templates: list[str] = TEMPLATES) -> tuple[list[tuple], lis
     r = random.Random(seed)
     n = PER_GENERATOR
     generators = list(PII)
-    pii = [
-        (cat, gen.__name__, r.choice(templates), gen(r), sorted(set(DEFAULT_LANGS) | set(langs)))
-        for cat, gen, langs in generators
-        for _ in range(n)
-    ]
+    pii = []
+    for cat, gen, langs in generators:
+        prefixes = GENERATOR_PREFIXES.get(gen.__name__)
+        for _ in range(n):
+            template = r.choice(templates)
+            if prefixes:
+                template = template.replace("{}", r.choice(prefixes) + "{}")
+            pii.append((cat, gen.__name__, template, gen(r), sorted(set(DEFAULT_LANGS) | set(langs))))
     clean = [(name, fill(r.choice(templates), gen(r))) for name, gen in CLEAN for _ in range(n)]
     ambiguous = [(name, fill(r.choice(templates), gen(r))) for name, gen in AMBIGUOUS for _ in range(n)]
     return pii, clean, ambiguous
