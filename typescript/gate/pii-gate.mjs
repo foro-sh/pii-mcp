@@ -764,6 +764,16 @@ function scrubItin(text) {
   return { text: out, count };
 }
 var itinDetector = { type: "tax_id", scrub: scrubItin };
+var EIN_RE = new RegExp(String.raw`\b\d{2}${ID_DASH}\d{7}\b`, "g");
+var EIN_NEVER_ISSUED = /* @__PURE__ */ new Set(["00", "70", "79"]);
+function einValid(value) {
+  const digits = value.replace(ID_SEPS, "");
+  return /^\d{9}$/.test(digits) && !EIN_NEVER_ISSUED.has(digits.slice(0, 2));
+}
+function scrubEin(text) {
+  return replaceMatches(text, EIN_RE, "[TAX_ID]", einValid);
+}
+var einDetector = { type: "tax_id", scrub: scrubEin };
 var NINO_RE = new RegExp(
   String.raw`(?<![\p{L}\p{N}_])[A-Za-z]{2}${ID_SPACE}?(?:[0-9]{6}|[0-9]{2}${ID_SPACE}[0-9]{2}${ID_SPACE}[0-9]{2})(?:${ID_SPACE}?[A-Da-d])?(?![\p{L}\p{N}_])`,
   "gu"
@@ -1334,7 +1344,14 @@ function detectorsFor(languages) {
     pack.push(nlVatDetector, bsnDetector, nlPassportDetector);
   }
   if (langs.includes("en")) {
-    pack.push(ninoDetector, itinDetector, ssnDetector, streetEnDetector, ukPostcodeDetector);
+    pack.push(
+      ninoDetector,
+      itinDetector,
+      ssnDetector,
+      einDetector,
+      streetEnDetector,
+      ukPostcodeDetector
+    );
   }
   if (langs.includes("de")) {
     pack.push(streetDeDetector);

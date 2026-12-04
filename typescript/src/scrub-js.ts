@@ -24,6 +24,7 @@
  * national phone shape. The UK VAT number runs right after the universal
  * detectors when ``en``: the international phone form reads ``GB 001 7891 92``
  * as a ``00`` dial prefix, and BSN / SSN take the bare body of ``GB 123456782``.
+ * The US EIN runs after SSN when ``en``.
  *
  * MCP binary content is left unscrubbed (foro-pii ``binaryKey`` parity): on an
  * object with ``type`` of ``image`` or ``audio`` and a string ``data``, that
@@ -39,6 +40,7 @@ import {
   bsnDetector,
   dePassportDetector,
   deVatDetector,
+  einDetector,
   gbVatDetector,
   itinDetector,
   nhsDetector,
@@ -173,7 +175,14 @@ function detectorsFor(
     pack.push(nlVatDetector, bsnDetector, nlPassportDetector);
   }
   if (langs.includes("en")) {
-    pack.push(ninoDetector, itinDetector, ssnDetector, streetEnDetector, ukPostcodeDetector);
+    pack.push(
+      ninoDetector,
+      itinDetector,
+      ssnDetector,
+      einDetector,
+      streetEnDetector,
+      ukPostcodeDetector,
+    );
   }
   if (langs.includes("de")) {
     pack.push(streetDeDetector);
