@@ -47,6 +47,11 @@ Patterns:
 - US ITIN (``tax_id``): grouped ``9XX-XX-XXXX`` only (hyphen, space, nbsp, or
   unicode dash), first digit 9 and 4th–5th digits in the IRS ITIN ranges. The
   compact form collides with BSNs and 9-digit invoice numbers.
+- US EIN (``tax_id``): grouped ``12-3456789`` only (hyphen or unicode dash),
+  after the SSN detector. No check digit; only the prefixes the IRS never
+  issued (``00``, ``70``, ``79``) are rejected, so a hyphenated 2-7 order
+  number is masked too. The compact form collides with SSNs and 9-digit
+  invoice numbers.
 - UK NHS number (``ssn``): grouped ``943 476 5919`` / ``943-476-5919`` only
   (space, nbsp, hyphen or unicode dash) with the mod-11 check digit. No NHS
   number starts with 0, so NL trunk-``0`` phone numbers are not taken. The
@@ -1089,6 +1094,32 @@ def _scrub_itin(text: str) -> tuple[str, int]:
 
 
 itin_detector = Detector(type="tax_id", scrub=_scrub_itin)
+
+EIN_RE = re.compile(rf"\b\d{{2}}{_ID_DASH}\d{{7}}\b")
+
+_EIN_NEVER_ISSUED = frozenset({"00", "70", "79"})
+
+
+def _ein_valid(value: str) -> bool:
+    """Reject only the prefixes the IRS never issued: ``00``, ``70``, ``79``.
+
+    Prefixes no longer assigned were still issued and stay accepted, as does
+    ``69`` (issued by mistake in 2002). Pinned against IRS "Valid EINs"
+    (reviewed 2026-11-04,
+    https://www.irs.gov/businesses/small-businesses-self-employed/valid-eins)
+    and IRM 21.7.13.2.4.1 (https://www.irs.gov/irm/part21/irm_21-007-013r).
+    """
+    digits = _strip_id_seps(value)
+    if len(digits) != 9 or not (digits.isascii() and digits.isdigit()):
+        return False
+    return digits[:2] not in _EIN_NEVER_ISSUED
+
+
+def _scrub_ein(text: str) -> tuple[str, int]:
+    return _replace_matches(text, EIN_RE, "[TAX_ID]", _ein_valid)
+
+
+ein_detector = Detector(type="tax_id", scrub=_scrub_ein)
 
 _NHS_GROUP_SEP = f"[ \\-{_GROUP_SPACES}{_GROUP_DASHES}]"
 NHS_RES: tuple[re.Pattern[str], ...] = tuple(

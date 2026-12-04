@@ -43,6 +43,11 @@
  * - US ITIN (``tax_id``): grouped ``9XX-XX-XXXX`` only (hyphen, space, nbsp, or
  *   unicode dash), first digit 9 and 4th–5th digits in the IRS ITIN ranges. The
  *   compact form collides with BSNs and 9-digit invoice numbers.
+ * - US EIN (``tax_id``): grouped ``12-3456789`` only (hyphen or unicode dash),
+ *   after the SSN detector. No check digit; only the prefixes the IRS never
+ *   issued (``00``, ``70``, ``79``) are rejected, so a hyphenated 2-7 order
+ *   number is masked too. The compact form collides with SSNs and 9-digit
+ *   invoice numbers.
  * - UK NHS number (``ssn``): grouped ``943 476 5919`` / ``943-476-5919`` only
  *   (space, nbsp, hyphen or unicode dash) with the mod-11 check digit. No NHS
  *   number starts with 0, so NL trunk-``0`` phone numbers are not taken. The
@@ -1150,6 +1155,30 @@ function scrubItin(text: string): { text: string; count: number } {
 }
 
 export const itinDetector: Detector = { type: "tax_id", scrub: scrubItin };
+
+const EIN_RE = new RegExp(String.raw`\b\d{2}${ID_DASH}\d{7}\b`, "g");
+
+const EIN_NEVER_ISSUED = new Set(["00", "70", "79"]);
+
+/**
+ * Reject only the prefixes the IRS never issued: ``00``, ``70``, ``79``.
+ *
+ * Prefixes no longer assigned were still issued and stay accepted, as does
+ * ``69`` (issued by mistake in 2002). Pinned against IRS "Valid EINs"
+ * (reviewed 2026-11-04,
+ * https://www.irs.gov/businesses/small-businesses-self-employed/valid-eins)
+ * and IRM 21.7.13.2.4.1 (https://www.irs.gov/irm/part21/irm_21-007-013r).
+ */
+function einValid(value: string): boolean {
+  const digits = value.replace(ID_SEPS, "");
+  return /^\d{9}$/.test(digits) && !EIN_NEVER_ISSUED.has(digits.slice(0, 2));
+}
+
+function scrubEin(text: string): { text: string; count: number } {
+  return replaceMatches(text, EIN_RE, "[TAX_ID]", einValid);
+}
+
+export const einDetector: Detector = { type: "tax_id", scrub: scrubEin };
 
 const NINO_RE = new RegExp(
   String.raw`(?<![\p{L}\p{N}_])[A-Za-z]{2}${ID_SPACE}?(?:[0-9]{6}|[0-9]{2}${ID_SPACE}[0-9]{2}${ID_SPACE}[0-9]{2})(?:${ID_SPACE}?[A-Da-d])?(?![\p{L}\p{N}_])`,

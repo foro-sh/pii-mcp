@@ -233,6 +233,24 @@ def itin(r: R) -> str:
     return _group(number, (3, 2, 4), r.choice(["-", " "]))
 
 
+# Prefixes on the IRS "Valid EINs" list (reviewed 2026-11-04): every prefix
+# except 00 and the ones IRM 21.7.13.2.4.1 lists as no longer assigned.
+_EIN_PREFIXES = tuple(
+    p
+    for p in range(1, 100)
+    if p not in {7, 8, 9, 17, 18, 19, 28, 29, 49, 69, 70, 78, 79, 89, 96, 97}
+)
+
+
+def ein(r: R) -> str:
+    """A grouped US EIN, ``XX-XXXXXXX``, with a prefix the IRS assigns today.
+
+    Hyphen or a unicode dash: the detector leaves the compact form alone.
+    """
+    sep = r.choice(["-", "-", "\u2013"])
+    return f"{r.choice(_EIN_PREFIXES):02d}{sep}{_digits(r, 7)}"
+
+
 def _nhs_check(body: str) -> int:
     total = sum(int(d) * (10 - i) for i, d in enumerate(body))
     return (11 - total % 11) % 11
@@ -615,6 +633,7 @@ PII: list[tuple[str, Callable[[R], str], tuple[str, ...]]] = [
     ("ssn", ssn, ("en",)),
     ("tax_id", tax_id_de, ("de",)),
     ("tax_id", itin, ("en",)),
+    ("tax_id", ein, ("en",)),
     ("ssn", nhs, ("en",)),
     ("ssn", nino, ("en",)),
     ("vat_id", vat_nl, ("nl",)),
@@ -670,6 +689,7 @@ CLEAN: list[tuple[str, Callable[[R], str]]] = [
     ("vat_de_leading_zero", lambda r: "DE036695976"),
     ("vat_gb_bad_checksum", lambda r: "GB802311781"),
     ("vat_gb_alt_series_low", lambda r: "GB099999990"),
+    ("ein_never_issued", lambda r: r.choice(["00-0000000", "70-1234567", "79-1234567"])),
     ("de_passport_no_digit", _passport_de_no_digit),
     ("de_passport_bad_check_digit", _passport_de_bad_check_digit),
     ("de_passport_base64", lambda r: f"aGVsbG8{passport_de(r)}d29ybGQ="),
@@ -720,6 +740,8 @@ CLEAN: list[tuple[str, Callable[[R], str]]] = [
 # these trades recall for precision.
 AMBIGUOUS: list[tuple[str, Callable[[R], str]]] = [
     ("nine_digit_id", lambda r: f"invoice {r.randint(100_000_000, 999_999_999)}"),
+    # A hyphenated 2-7 order number with an issued EIN prefix; masked.
+    ("ein_shaped_ticket", lambda r: f"ticket {r.choice(_EIN_PREFIXES):02d}-{_digits(r, 7)}"),
     ("semver4", lambda r: f"{r.randint(1, 9)}.{r.randint(0, 9)}.{r.randint(0, 9)}.{r.randint(0, 9)}"),
     ("suffix_word", lambda r: r.choice(["Use the Keypad 3 times", "Open Notepad 2 now", "Supermarkt 24 uur open", "Gerechtshof 2 oordeelde", "Der Käufer 2 zahlt"])),
     ("street_word_phrase", lambda r: r.choice(["Chapter 12 Main Street", "In 2024 Times Square was busy", "I bought 2 Hard Drive units", "Parkplatz 12 ist frei"])),

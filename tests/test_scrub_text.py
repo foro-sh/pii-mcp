@@ -463,6 +463,35 @@ class TestItin:
         assert result["counts"]["tax_id"] == 0
 
 
+class TestEin:
+    def test_masks_grouped(self) -> None:
+        for value in ("12-3456789", "69-1234567", "98\u20137654321", "01\u22122345678"):
+            result = scrub_text(f"ein {value} on file", languages=["en"])
+            assert result["text"] == "ein [TAX_ID] on file", value
+            assert result["counts"]["tax_id"] == 1
+            assert result["counts"]["ssn"] == 0
+
+    def test_masks_inside_json_and_csv(self) -> None:
+        assert scrub_text('{"ein": "45-1234567"}', languages=["en"])["text"] == (
+            '{"ein": "[TAX_ID]"}'
+        )
+        assert scrub_text("a,12-3456789,b", languages=["en"])["text"] == "a,[TAX_ID],b"
+
+    def test_rejects_never_issued_prefix(self) -> None:
+        for bad in ("00-0000000", "00-1234567", "70-1234567", "79-1234567"):
+            result = scrub_text(f"ref {bad}", languages=["en"])
+            assert result["text"] == f"ref {bad}", bad
+
+    def test_ignores_compact_and_other_separators(self) -> None:
+        for value in ("123456780", "12 3456789", "12.3456789", "12/3456789", "123-4567890"):
+            result = scrub_text(f"ref {value}", languages=["en"])
+            assert result["counts"]["tax_id"] == 0, value
+
+    def test_disabled_without_en(self) -> None:
+        result = scrub_text("ein 12-3456789", languages=["nl", "de"])
+        assert result["text"] == "ein 12-3456789"
+
+
 class TestNhsNumber:
     def test_masks_grouped_as_ssn(self) -> None:
         for value in (

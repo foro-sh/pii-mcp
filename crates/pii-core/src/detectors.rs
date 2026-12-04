@@ -4,6 +4,11 @@
 //! explicit boundary checks so matching stays on the linear-time `regex` crate.
 //! German USt-IdNr (`vat_id`) accepts uppercase `DE` and nine digits, compact
 //! or in three groups, with an ISO 7064 MOD 11,10 check digit.
+//! US EINs (`tax_id`, en pack) match only the grouped `12-3456789` form
+//! (hyphen or unicode dash), after the SSN detector. There is no check digit;
+//! only the prefixes the IRS never issued (`00`, `70`, `79`) are rejected, so
+//! a hyphenated 2-7 order number is masked too. The compact form collides
+//! with SSNs and 9-digit invoice numbers.
 //! UK NHS numbers (`ssn`, en pack) match only the grouped `3-3-4` form with a
 //! space, hyphen, nbsp or unicode dash between groups and a mod-11 check digit.
 //! No NHS number starts with 0, so NL trunk-`0` phone numbers are not taken.
@@ -47,8 +52,8 @@
 
 use crate::scrub::emit;
 use crate::checksum::{
-    be_nrn_valid_grouped, bsn_valid_grouped, de_passport_valid, iban_valid, imei_valid,
-    is_group_sep, itin_valid_grouped, luhn_valid, nhs_valid_grouped, nl_passport_valid,
+    be_nrn_valid_grouped, bsn_valid_grouped, de_passport_valid, ein_valid_grouped, iban_valid,
+    imei_valid, is_group_sep, itin_valid_grouped, luhn_valid, nhs_valid_grouped, nl_passport_valid,
     nl_postcode_valid, ssn_valid_grouped, tax_id_valid_grouped, uk_postcode_valid, GROUP_DASHES,
     GROUP_SPACES,
 };
@@ -1472,6 +1477,15 @@ fn scrub_itin(text: &str) -> (Option<String>, u32) {
     scrub_patterns(text, itin_res(), "[TAX_ID]", |v, _, _| itin_valid_grouped(v), false)
 }
 
+fn ein_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(&format!(r"\b\d{{2}}{}\d{{7}}\b", id_dash())).unwrap())
+}
+
+fn scrub_ein(text: &str) -> (Option<String>, u32) {
+    replace_matches(text, ein_re(), "[TAX_ID]", |v, _, _| ein_valid_grouped(v), false)
+}
+
 fn nino_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -2682,6 +2696,10 @@ fn build_detectors(mask: u8) -> Vec<Detector> {
         pack.push(Detector {
             category: PiiCategory::Ssn,
             scrub: scrub_ssn,
+        });
+        pack.push(Detector {
+            category: PiiCategory::TaxId,
+            scrub: scrub_ein,
         });
         pack.push(Detector {
             category: PiiCategory::Address,

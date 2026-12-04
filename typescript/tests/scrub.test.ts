@@ -374,6 +374,44 @@ describe("scrubText", () => {
     }
   });
 
+  it("masks grouped US EIN as tax_id with en pack", () => {
+    for (const value of [
+      "12-3456789",
+      "69-1234567",
+      "98\u20137654321",
+      "01\u22122345678",
+    ]) {
+      const result = scrubText(`ein ${value} on file`, { languages: ["en"] });
+      expect(result.text).toBe("ein [TAX_ID] on file");
+      expect(result.counts.tax_id).toBe(1);
+      expect(result.counts.ssn).toBe(0);
+    }
+    expect(
+      scrubText('{"ein": "45-1234567"}', { languages: ["en"] }).text,
+    ).toBe('{"ein": "[TAX_ID]"}');
+    expect(scrubText("a,12-3456789,b", { languages: ["en"] }).text).toBe(
+      "a,[TAX_ID],b",
+    );
+  });
+
+  it("leaves never-issued EIN prefixes and compact or spaced digits alone", () => {
+    for (const value of [
+      "00-1234567",
+      "70-1234567",
+      "79-1234567",
+      "123456780",
+      "12 3456789",
+      "12.3456789",
+      "123-4567890",
+    ]) {
+      const text = `ref ${value}`;
+      expect(scrubText(text, { languages: ["en"] }).counts.tax_id).toBe(0);
+    }
+    expect(
+      scrubText("ein 12-3456789", { languages: ["nl", "de"] }).text,
+    ).toBe("ein 12-3456789");
+  });
+
   it("masks grouped BE rijksregisternummer as bsn with nl pack", () => {
     for (const value of ["85.07.30-033.28", "85 07 30-033 28", "05.07.15-123.95"]) {
       const result = scrubText(`rrn ${value} on file`, { languages: ["nl"] });

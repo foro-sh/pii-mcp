@@ -1065,6 +1065,35 @@ mod tests {
     }
 
     #[test]
+    fn masks_grouped_ein_as_tax_id() {
+        let langs = vec!["en".to_string()];
+        for value in ["12-3456789", "69-1234567", "98\u{2013}7654321", "01\u{2212}2345678"] {
+            let r = scrub_text(&format!("ein {value} on file"), Some(&langs), true).unwrap();
+            assert_eq!(r.text, "ein [TAX_ID] on file", "{value}");
+            assert_eq!(r.counts["tax_id"], 1, "{value}");
+            assert_eq!(r.counts["ssn"], 0, "{value}");
+        }
+        let r = scrub_text(r#"{"ein": "45-1234567"}"#, Some(&langs), true).unwrap();
+        assert_eq!(r.text, r#"{"ein": "[TAX_ID]"}"#);
+        for value in [
+            "00-1234567",
+            "70-1234567",
+            "79-1234567",
+            "123456780",
+            "12 3456789",
+            "12.3456789",
+            "123-4567890",
+        ] {
+            let text = format!("ref {value}");
+            let r = scrub_text(&text, Some(&langs), true).unwrap();
+            assert_eq!(r.counts["tax_id"], 0, "{value}");
+        }
+        let nl_de = vec!["nl".to_string(), "de".to_string()];
+        let r = scrub_text("ein 12-3456789", Some(&nl_de), true).unwrap();
+        assert_eq!(r.text, "ein 12-3456789");
+    }
+
+    #[test]
     fn masks_grouped_be_nrn_as_bsn() {
         let langs = vec!["nl".to_string()];
         for value in ["85.07.30-033.28", "85 07 30-033 28", "05.07.15-123.95"] {
