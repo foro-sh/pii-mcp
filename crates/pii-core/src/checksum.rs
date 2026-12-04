@@ -322,6 +322,23 @@ pub(crate) fn itin_valid_grouped(value: &str) -> bool {
     matches!(group, 50..=65 | 70..=88 | 90..=92 | 94..=99)
 }
 
+/// US EIN for scrub hits: 9 digits whose 2-digit prefix the IRS has issued.
+/// Only `00`, `70` and `79` were never issued. Prefixes no longer assigned
+/// were still issued and stay accepted, as does `69` (issued by mistake in
+/// 2002). Group separators (see ``is_id_sep``) are skipped, since the scrub
+/// pattern fixes the grouping.
+///
+/// Pinned against IRS "Valid EINs" (reviewed 2026-11-04,
+/// <https://www.irs.gov/businesses/small-businesses-self-employed/valid-eins>)
+/// and IRM 21.7.13.2.4.1 (<https://www.irs.gov/irm/part21/irm_21-007-013r>).
+pub(crate) fn ein_valid_grouped(value: &str) -> bool {
+    let digits: Vec<char> = value.chars().filter(|&c| !is_id_sep(c)).collect();
+    if digits.len() != 9 || !digits.iter().all(char::is_ascii_digit) {
+        return false;
+    }
+    !matches!((digits[0], digits[1]), ('0', '0') | ('7', '0') | ('7', '9'))
+}
+
 /// Belgian rijksregisternummer for scrub hits: 11 digits grouped
 /// ``YY.MM.DD-SSS.CC``, mod-97 check digit against either the pre- or
 /// post-2000 birth-year variant, with a plausible month (0-12) and day
@@ -611,6 +628,17 @@ mod tests {
         assert!(!itin_valid_grouped("912-49-1234"));
         assert!(!itin_valid_grouped("812-70-1234"));
         assert!(!itin_valid_grouped("912-70-123"));
+    }
+
+    #[test]
+    fn ein_prefixes() {
+        assert!(ein_valid_grouped("12-3456789"));
+        assert!(ein_valid_grouped("69-1234567"));
+        assert!(ein_valid_grouped("01\u{2013}2345678"));
+        assert!(!ein_valid_grouped("00-1234567"));
+        assert!(!ein_valid_grouped("70-1234567"));
+        assert!(!ein_valid_grouped("79-1234567"));
+        assert!(!ein_valid_grouped("12-345678"));
     }
 
     #[test]
