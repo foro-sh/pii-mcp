@@ -651,6 +651,9 @@ class TestGbVat:
             "GB123456782001",
             "GB 123 4567 82 001",
             "GB 001 7891 92 882",
+            "GB.123.4567.82",
+            "GB-123-4567-82",
+            "GB 123.4567.82.001",
         ],
     )
     def test_masks_valid_number(self, value: str) -> None:
@@ -668,6 +671,7 @@ class TestGbVat:
             "xGB123456782",
             "GB123456782x",
             "GB1234567820",
+            "GB.123.4567.83",
         ],
     )
     def test_rejects_invalid_number(self, value: str) -> None:

@@ -803,8 +803,9 @@ function scrubNino(text) {
   return replaceMatches(text, NINO_RE, "[SSN]", void 0, false, ninoEnd);
 }
 var ninoDetector = { type: "ssn", scrub: scrubNino };
+var GB_VAT_SEP = String.raw`(?:${ID_SPACE}|${ID_DASH}|\.)`;
 var GB_VAT_RE = new RegExp(
-  String.raw`(?<![\p{L}\p{N}_])(?:GB|XI)${ID_SPACE}?[0-9]{3}${ID_SPACE}?[0-9]{4}${ID_SPACE}?[0-9]{2}(?:${ID_SPACE}?[0-9]{3})?(?![\p{L}\p{N}_])`,
+  String.raw`(?<![\p{L}\p{N}_])(?:GB|XI)${GB_VAT_SEP}?[0-9]{3}${GB_VAT_SEP}?[0-9]{4}${GB_VAT_SEP}?[0-9]{2}(?:${GB_VAT_SEP}?[0-9]{3})?(?![\p{L}\p{N}_])`,
   "gu"
 );
 var GB_VAT_WEIGHTS = [8, 7, 6, 5, 4, 3, 2, 10, 1];

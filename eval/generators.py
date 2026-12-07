@@ -331,8 +331,9 @@ def vat_gb(r: R) -> str:
 
     The weights of the last two digits are 10 and 1, so they are the remainder
     to reach. The 42 / 55 alternate series is used only when the first three
-    digits are 100 or above. Compact or printed ``GB 123 4567 82``, sometimes
-    with a 3-digit branch suffix.
+    digits are 100 or above. Compact or printed ``GB 123 4567 82`` (space,
+    nbsp, dot or hyphen between groups), sometimes with a 3-digit branch
+    suffix.
     """
     body = _digits(r, 7)
     target = r.choice((0, 0, 42, 55)) if int(body[:3]) >= 100 else 0
@@ -343,7 +344,8 @@ def vat_gb(r: R) -> str:
     prefix = r.choice(["GB", "GB", "XI"])
     if r.random() < 0.5:
         return prefix + value
-    sep = " " if r.random() < 0.85 else "\xa0"
+    x = r.random()
+    sep = " " if x < 0.7 else "\xa0" if x < 0.8 else "." if x < 0.9 else "-"
     sizes = (3, 4, 2, 3) if len(value) == 12 else (3, 4, 2)
     return prefix + sep + _group(value, sizes, sep)
 

@@ -18,8 +18,9 @@
 //! hit followed by another digit group, is left alone; URL path segments are
 //! masked.
 //! UK VAT numbers (`vat_id`, en pack) match uppercase `GB` or `XI` and nine
-//! digits, compact or printed `GB 123 4567 82`, with an optional 3-digit
-//! branch suffix that is not part of the check. The HMRC mod-97 check
+//! digits, compact or printed `GB 123 4567 82` (space, `.` or `-` between
+//! groups), with an optional 3-digit branch suffix that is not part of the
+//! check. The HMRC mod-97 check
 //! (weights `8 7 6 5 4 3 2 10 1`) accepts remainder 0, or 42 / 55 when the
 //! first three digits are 100 or above. The detector runs before the
 //! international phone form, which reads `GB 001 7891 92` as a `00` dial
@@ -1552,7 +1553,8 @@ fn scrub_nino(text: &str) -> (Option<String>, u32) {
 fn gb_vat_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        let sp = id_space();
+        // Between groups: a space, hyphen or dot, as for the BSN.
+        let sp = format!(r"(?:{}|{}|\.)", id_space(), id_dash());
         Regex::new(&format!(
             r"\b(?:GB|XI){sp}?[0-9]{{3}}{sp}?[0-9]{{4}}{sp}?[0-9]{{2}}(?:{sp}?[0-9]{{3}})?\b"
         ))

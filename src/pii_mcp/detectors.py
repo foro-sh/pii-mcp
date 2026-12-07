@@ -64,9 +64,9 @@ Patterns:
   another digit group, is left alone; URL path segments (``/ni/AB123456C``)
   are masked.
 - UK VAT number (``vat_id``): uppercase ``GB`` or ``XI`` + 9 digits, compact
-  or printed ``GB 123 4567 82`` (single space or nbsp between groups), with an
-  optional 3-digit branch suffix (``GB 123 4567 82 001``) that is not part of
-  the check. HMRC mod-97 check over the 9 digits with weights
+  or printed ``GB 123 4567 82`` (space, nbsp, ``.`` or ``-`` between groups),
+  with an optional 3-digit branch suffix (``GB 123 4567 82 001``) that is not
+  part of the check. HMRC mod-97 check over the 9 digits with weights
   ``8 7 6 5 4 3 2 10 1``: remainder 0, or 42 / 55 when the first three digits
   are 100 or above (python-stdnum ``stdnum/gb/vat.py``). Government and
   health-authority numbers (``GBGD`` / ``GBHA``) have no check and are left
@@ -1181,9 +1181,11 @@ def _scrub_nino(text: str) -> tuple[str, int]:
 
 nino_detector = Detector(type="ssn", scrub=_scrub_nino)
 
+# Between groups: a space, hyphen or dot, as for the BSN.
+_GB_VAT_SEP = rf"(?:{_ID_SPACE}|{_ID_DASH}|\.)"
 GB_VAT_RE = re.compile(
-    rf"\b(?:GB|XI){_ID_SPACE}?[0-9]{{3}}{_ID_SPACE}?[0-9]{{4}}{_ID_SPACE}?[0-9]{{2}}"
-    rf"(?:{_ID_SPACE}?[0-9]{{3}})?\b"
+    rf"\b(?:GB|XI){_GB_VAT_SEP}?[0-9]{{3}}{_GB_VAT_SEP}?[0-9]{{4}}{_GB_VAT_SEP}?[0-9]{{2}}"
+    rf"(?:{_GB_VAT_SEP}?[0-9]{{3}})?\b"
 )
 _GB_VAT_WEIGHTS = (8, 7, 6, 5, 4, 3, 2, 10, 1)
 
