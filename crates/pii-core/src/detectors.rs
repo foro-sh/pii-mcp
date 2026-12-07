@@ -25,6 +25,9 @@
 //! first three digits are 100 or above. The detector runs before the
 //! international phone form, which reads `GB 001 7891 92` as a `00` dial
 //! prefix, and before BSN and SSN take the bare body of `GB 123456782`.
+//! A trailing 3-digit number is the branch suffix only when it is attached
+//! to a compact number or follows the same separator as the last group, so
+//! `GB123456782 100 units` keeps the `100`.
 //! BE rijksregisternummer (`bsn`, nl pack) matches only the grouped
 //! `YY.MM.DD-SSS.CC` form (dot, space, nbsp or hyphen between any of the
 //! five groups), with a mod-97 check digit against either the pre- or
@@ -1578,12 +1581,37 @@ fn gb_vat_valid(value: &str) -> bool {
     remainder == 0 || ((remainder == 42 || remainder == 55) && series >= 100)
 }
 
+/// Where a UK VAT hit ends (``start`` rejects). A branch suffix written
+/// unlike the number is a separate token: keep the ``100`` in
+/// ``GB123456782 100 units`` and in ``GB 123 4567 82-100``.
+fn gb_vat_end(text: &str, start: usize, end: usize) -> usize {
+    let value = &text[start..end];
+    if !gb_vat_valid(value) {
+        return start;
+    }
+    let digits: Vec<usize> = value
+        .char_indices()
+        .filter(|(_, c)| c.is_ascii_digit())
+        .map(|(i, _)| i)
+        .collect();
+    if digits.len() == 9 {
+        return end;
+    }
+    let group_sep = &value[digits[6] + 1..digits[7]];
+    let suffix_sep = &value[digits[8] + 1..digits[9]];
+    if !suffix_sep.is_empty() && suffix_sep != group_sep {
+        start + digits[8] + 1
+    } else {
+        end
+    }
+}
+
 fn scrub_gb_vat(text: &str) -> (Option<String>, u32) {
-    replace_matches(
+    replace_matches_end(
         text,
         gb_vat_re(),
         "[VAT_ID]",
-        |v, _, _| gb_vat_valid(v),
+        |s, e| gb_vat_end(text, s, e),
         false,
     )
 }

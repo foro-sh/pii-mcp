@@ -690,6 +690,19 @@ class TestGbVat:
         result = scrub_text("vendor,GB 123 4567 82,active", languages=["en"])
         assert result["text"] == "vendor,[VAT_ID],active"
 
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("GB123456782 100 units", "[VAT_ID] 100 units"),
+            ("GB 123 4567 82-100 units", "[VAT_ID]-100 units"),
+            ("GB.123.4567.82 001", "[VAT_ID] 001"),
+        ],
+    )
+    def test_keeps_a_number_written_unlike_the_branch_suffix(self, text: str, expected: str) -> None:
+        result = scrub_text(text, languages=["en"])
+        assert result["text"] == expected
+        assert result["counts"]["vat_id"] == 1
+
     def test_runs_before_bare_nine_digit_ids(self) -> None:
         result = scrub_text("VAT GB 123456782", languages=["en", "nl", "de"])
         assert result["text"] == "VAT [VAT_ID]"

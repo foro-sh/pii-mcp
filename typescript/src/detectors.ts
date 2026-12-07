@@ -66,7 +66,9 @@
  *   ``8 7 6 5 4 3 2 10 1``: remainder 0, or 42 / 55 when the first three
  *   digits are 100 or above (python-stdnum ``stdnum/gb/vat.py``). Government
  *   and health-authority numbers (``GBGD`` / ``GBHA``) have no check and are
- *   left out.
+ *   left out. A trailing 3-digit number is the branch suffix only when it is
+ *   attached to a compact number or follows the same separator as the last
+ *   group, so ``GB123456782 100 units`` keeps the ``100``.
  * - German Steuer-IdNr (tax_id): 11 digits, compact or grouped ``12 345 678 901``,
  *   with structure + mod-11/10 check.
  * - German USt-IdNr (``vat_id``): uppercase ``DE`` + 9 digits, compact or
@@ -1242,8 +1244,26 @@ function gbVatValid(value: string): boolean {
   return remainder === 0 || ((remainder === 42 || remainder === 55) && series >= 100);
 }
 
+/**
+ * Where a UK VAT hit ends (``start`` rejects). A branch suffix written unlike
+ * the number is a separate token: keep the ``100`` in ``GB123456782 100 units``
+ * and in ``GB 123 4567 82-100``.
+ */
+function gbVatEnd(text: string, start: number, end: number): number {
+  const value = text.slice(start, end);
+  if (!gbVatValid(value)) return start;
+  const digits: number[] = [];
+  for (let i = 0; i < value.length; i++) {
+    if (/[0-9]/.test(value[i] ?? "")) digits.push(i);
+  }
+  if (digits.length === 9) return end;
+  const groupSep = value.slice(digits[6]! + 1, digits[7]);
+  const suffixSep = value.slice(digits[8]! + 1, digits[9]);
+  return suffixSep !== "" && suffixSep !== groupSep ? start + digits[8]! + 1 : end;
+}
+
 function scrubGbVat(text: string): { text: string; count: number } {
-  return replaceMatches(text, GB_VAT_RE, "[VAT_ID]", gbVatValid);
+  return replaceMatches(text, GB_VAT_RE, "[VAT_ID]", undefined, false, gbVatEnd);
 }
 
 export const gbVatDetector: Detector = { type: "vat_id", scrub: scrubGbVat };

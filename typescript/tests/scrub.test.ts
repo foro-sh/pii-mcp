@@ -234,6 +234,18 @@ describe("scrubText", () => {
     expect(scrubText("GB123456782", { languages: ["nl", "de"] }).text).toBe("GB123456782");
   });
 
+  it("keeps a number written unlike a UK VAT branch suffix", () => {
+    for (const [text, expected] of [
+      ["GB123456782 100 units", "[VAT_ID] 100 units"],
+      ["GB 123 4567 82-100 units", "[VAT_ID]-100 units"],
+      ["GB.123.4567.82 001", "[VAT_ID] 001"],
+    ] as const) {
+      const result = scrubText(text, { languages: ["en"] });
+      expect(result.text).toBe(expected);
+      expect(result.counts.vat_id).toBe(1);
+    }
+  });
+
   it("masks a UK VAT number in JSON and CSV before bare 9-digit ids", () => {
     expect(scrubText('{"vat":"GB123456782"}', { languages: ["en"] }).text).toBe(
       '{"vat":"[VAT_ID]"}',
