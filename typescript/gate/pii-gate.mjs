@@ -803,8 +803,9 @@ function scrubNino(text) {
   return replaceMatches(text, NINO_RE, "[SSN]", void 0, false, ninoEnd);
 }
 var ninoDetector = { type: "ssn", scrub: scrubNino };
+var GB_VAT_SEP = String.raw`(?:${ID_SPACE}|${ID_DASH}|\.)`;
 var GB_VAT_RE = new RegExp(
-  String.raw`(?<![\p{L}\p{N}_])(?:GB|XI)${ID_SPACE}?[0-9]{3}${ID_SPACE}?[0-9]{4}${ID_SPACE}?[0-9]{2}(?:${ID_SPACE}?[0-9]{3})?(?![\p{L}\p{N}_])`,
+  String.raw`(?<![\p{L}\p{N}_])(?:GB|XI)${GB_VAT_SEP}?[0-9]{3}${GB_VAT_SEP}?[0-9]{4}${GB_VAT_SEP}?[0-9]{2}(?:${GB_VAT_SEP}?[0-9]{3})?(?![\p{L}\p{N}_])`,
   "gu"
 );
 var GB_VAT_WEIGHTS = [8, 7, 6, 5, 4, 3, 2, 10, 1];
@@ -815,8 +816,20 @@ function gbVatValid(value) {
   const series = Number(digits.slice(0, 3));
   return remainder === 0 || (remainder === 42 || remainder === 55) && series >= 100;
 }
+function gbVatEnd(text, start, end) {
+  const value = text.slice(start, end);
+  if (!gbVatValid(value)) return start;
+  const digits = [];
+  for (let i = 0; i < value.length; i++) {
+    if (/[0-9]/.test(value[i] ?? "")) digits.push(i);
+  }
+  if (digits.length === 9) return end;
+  const groupSep = value.slice(digits[6] + 1, digits[7]);
+  const suffixSep = value.slice(digits[8] + 1, digits[9]);
+  return suffixSep !== "" && suffixSep !== groupSep ? start + digits[8] + 1 : end;
+}
 function scrubGbVat(text) {
-  return replaceMatches(text, GB_VAT_RE, "[VAT_ID]", gbVatValid);
+  return replaceMatches(text, GB_VAT_RE, "[VAT_ID]", void 0, false, gbVatEnd);
 }
 var gbVatDetector = { type: "vat_id", scrub: scrubGbVat };
 var NHS_GROUP_SEP = String.raw`[ \-${GROUP_SPACES}${GROUP_DASHES}]`;
