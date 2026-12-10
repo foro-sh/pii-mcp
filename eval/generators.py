@@ -13,6 +13,7 @@ import random
 import string
 import uuid
 from collections.abc import Callable
+from urllib.parse import quote, quote_plus
 
 R = random.Random  # every generator takes the caller's seeded RNG
 
@@ -52,6 +53,10 @@ def email(r: R) -> str:
     domain = r.choice(["example.com", "mail.example.org", "corp.example.co.uk", "ex.io", "uni.example.nl"])
     value = f"{local}@{domain}"
     return value.upper() if r.random() < 0.05 else value
+
+
+def email_url(r: R) -> str:
+    return quote(email(r), safe="")
 
 
 _IBAN_BBAN: dict[str, Callable[[R], str]] = {
@@ -441,6 +446,10 @@ def phone_intl(r: R) -> str:
     )
 
 
+def phone_url(r: R) -> str:
+    return r.choice([quote, quote_plus])(phone_intl(r))
+
+
 _MONTHS = {
     "en": ["January", "March", "April", "May", "July", "Sept.", "Oct", "December"],
     "nl": ["januari", "maart", "mei", "juni", "juli", "okt.", "mrt", "december"],
@@ -484,6 +493,8 @@ def dob_de(r: R) -> str:
 
 
 GENERATOR_PREFIXES: dict[str, list[str]] = {
+    "email_url": ["/account?email=", "/cb?ref=a1&user=", "/login?next=%2Faccount%3Femail%3D", "?q=%7B%22email%22%3A%22"],
+    "phone_url": ["/account?phone=", "/cb?ref=a1&tel=", "/login?next=%2Faccount%3Ftel%3D", "?q=%7B%22tel%22%3A%22"],
     "dob_en": ["DOB: ", "D.O.B. ", "Date Of  Birth: ", "date_of_birth=", "birthDate: ", "born on ", "Born ", "date of birth is "],
     "dob_nl": ["Geboortedatum: ", "geboren op ", "geb. ", "geb.datum ", "Geboren ", "geboortedatum is "],
     "dob_de": ["Geburtsdatum: ", "geboren am ", "geb. ", "Geb.-Datum: ", "Geboren ", "Geburtsdatum ist "],
@@ -604,6 +615,7 @@ def secret(r: R) -> str:
 # (category, generator, languages the detector needs).
 PII: list[tuple[str, Callable[[R], str], tuple[str, ...]]] = [
     ("email", email, ()),
+    ("email", email_url, ()),
     ("iban", iban, ()),
     ("credit_card", credit_card, ()),
     ("mac", mac, ()),
@@ -626,6 +638,7 @@ PII: list[tuple[str, Callable[[R], str], tuple[str, ...]]] = [
     ("phone", phone_en, ("en",)),
     ("phone", phone_de, ("de",)),
     ("phone", phone_intl, ("en",)),
+    ("phone", phone_url, ("en",)),
     ("address", postcode_nl, ("nl",)),
     ("address", postcode_uk, ("en",)),
     ("address", street_nl, ("nl",)),
@@ -674,6 +687,10 @@ CLEAN: list[tuple[str, Callable[[R], str]]] = [
     ("de_passport_bad_check_digit", _passport_de_bad_check_digit),
     ("de_passport_base64", lambda r: f"aGVsbG8{passport_de(r)}d29ybGQ="),
     ("de_passport_order_ref", lambda r: f"ORD-2024-{r.randint(1, 999999):06d}"),
+    ("url_npm_scope", lambda r: f"https://registry.npmjs.org/%40{r.choice(['babel', 'types', 'vue'])}%2F{r.choice(['core', 'node', 'shared'])}"),
+    ("url_pinned_package", lambda r: f"/npm/{r.choice(['lodash', 'react', 'vue'])}%40{r.randint(1, 19)}.{r.randint(0, 40)}.{r.randint(0, 40)}/index.js"),
+    ("url_utc_offset", lambda r: f"?at=2026-{r.randint(1, 12):02d}-{r.randint(1, 28):02d}T{r.randint(0, 23):02d}%3A00%3A00%2B{r.choice(['01%3A00', '0100', '0530'])}&page={r.randint(1, 99)}"),
+    ("url_signature", lambda r: f"?X-Amz-Signature={quote(_chars(r, string.ascii_letters + string.digits + '+/', 43) + '=', safe='')}"),
     ("uuid", lambda r: str(uuid.UUID(int=r.getrandbits(128), version=4))),
     ("sha256", lambda r: f"{r.getrandbits(256):064x}"),
     ("git_sha", lambda r: f"commit {r.getrandbits(160):040x}"),

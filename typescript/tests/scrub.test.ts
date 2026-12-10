@@ -144,6 +144,35 @@ describe("scrubText", () => {
     expect(scrubText(`DOB${" ".repeat(25)}14-07-1988`).counts.date_of_birth).toBe(0);
   });
 
+  it("masks percent-encoded emails in URLs", () => {
+    for (const [text, expected] of [
+      ["/account?email=klant%40example.nl&ref=abc123", "/account?email=[EMAIL]&ref=abc123"],
+      ["?email=jos%C3%A9.o%2Bnews%40mail.example.co.uk#top", "?email=[EMAIL]#top"],
+      ["?email=ada%40m%C3%BCnchen.de", "?email=[EMAIL]"],
+      ["?next=%2Fa%3Femail%3Dada%40example.com%26x%3D1", "?next=%2Fa%3Femail%3D[EMAIL]%26x%3D1"],
+      ["?to=ada%40example.com%2Cbob%40example.org", "?to=[EMAIL]%2C[EMAIL]"],
+      ["?q=%7B%22email%22%3A%22ada%40example.com%22%7D", "?q=%7B%22email%22%3A%22[EMAIL]%22%7D"],
+      ["smtp://ada%40example.com@localhost:25", "smtp://[EMAIL]@localhost:25"],
+      ["smtp://ada%40example.com:s3cret@mail.test", "smtp://[EMAIL]:[SECRET]@mail.test"],
+    ] as const) {
+      const result = scrubText(text, { languages: [] });
+      expect(result.text).toBe(expected);
+      expect(result.counts.email).toBe(expected.split("[EMAIL]").length - 1);
+    }
+  });
+
+  it("leaves %40 without an address on both sides alone", () => {
+    for (const text of [
+      "https://registry.npmjs.org/%40babel%2Fcore",
+      "https://unpkg.com/lodash%404.17.21/lodash.js",
+      "?handle=%40example.nl",
+      "?ratio=a%40b",
+      "?sig=Zm9v%2BYmFy%2F%3D%40",
+    ]) {
+      expect(scrubText(text, { languages: [] }).text).toBe(text);
+    }
+  });
+
   it("masks glued emails as two hits", () => {
     const result = scrubText("a@b.comc@d.com");
     expect(result.text).toBe("[EMAIL][EMAIL]");
@@ -331,6 +360,36 @@ describe("scrubText", () => {
   it("masks an NL phone with a spaced dash after the area code", () => {
     for (const value of ["06 - 12 34 56 78", "020 - 123 45 67", "0513 \u2013 123 456"]) {
       expect(scrubText(`bel ${value} graag`, { languages: ["nl"] }).text).toBe("bel [PHONE] graag");
+    }
+  });
+
+  it("masks percent-encoded international phones in URLs", () => {
+    for (const [text, expected] of [
+      ["?phone=%2B31612345678&ref=abc123", "?phone=[PHONE]&ref=abc123"],
+      ["?phone=%2b31%206%2012345678", "?phone=[PHONE]"],
+      ["?phone=%2B31+6+12345678&ref=a1", "?phone=[PHONE]&ref=a1"],
+      ["?phone=%2B44%20%280%2920%207946%200958", "?phone=[PHONE]"],
+      ["?next=%2Fa%3Ftel%3D%2B31612345678%26x%3D1", "?next=%2Fa%3Ftel%3D[PHONE]%26x%3D1"],
+      ["?phone=0031%206%2012345678", "?phone=[PHONE]"],
+      ["?phone=0031+6+12345678", "?phone=[PHONE]"],
+      ["tel:+31%206%2012345678", "tel:[PHONE]"],
+      ["?text=Bel%20+31612345678%20graag", "?text=Bel%20[PHONE]%20graag"],
+    ] as const) {
+      const result = scrubText(text, { languages: ["en"] });
+      expect(result.text).toBe(expected);
+      expect(result.counts.phone).toBe(1);
+    }
+  });
+
+  it("leaves %2B without a phone number after it alone", () => {
+    for (const text of [
+      "?at=2026-03-01T10%3A00%3A00%2B01%3A00",
+      "?at=2026-03-01T10:00:00%2B0100&page=12345678",
+      "?sum=1%2B12345678",
+      "?q=c%2B%2B%2017",
+      "?q=%2B31%20612",
+    ]) {
+      expect(scrubText(text, { languages: ["en"] }).text).toBe(text);
     }
   });
 

@@ -858,6 +858,25 @@ mod tests {
     }
 
     #[test]
+    fn masks_percent_encoded_emails_in_urls() {
+        for (text, expected) in [
+            ("/account?email=klant%40example.nl&ref=abc123", "/account?email=[EMAIL]&ref=abc123"),
+            ("?email=jos%C3%A9.o%2Bnews%40mail.example.co.uk#top", "?email=[EMAIL]#top"),
+            ("?email=ada%40m%C3%BCnchen.de", "?email=[EMAIL]"),
+            ("?next=%2Fa%3Femail%3Dada%40example.com%26x%3D1", "?next=%2Fa%3Femail%3D[EMAIL]%26x%3D1"),
+            ("?to=ada%40example.com%2Cbob%40example.org", "?to=[EMAIL]%2C[EMAIL]"),
+            ("smtp://ada%40example.com@localhost:25", "smtp://[EMAIL]@localhost:25"),
+            ("https://registry.npmjs.org/%40babel%2Fcore", "https://registry.npmjs.org/%40babel%2Fcore"),
+            ("/lodash%404.17.21/lodash.js", "/lodash%404.17.21/lodash.js"),
+            ("?handle=%40example.nl&ratio=a%40b", "?handle=%40example.nl&ratio=a%40b"),
+        ] {
+            let r = scrub_text(text, Some(&[]), true).unwrap();
+            assert_eq!(r.text, expected);
+            assert_eq!(r.counts["email"], expected.matches("[EMAIL]").count() as u32);
+        }
+    }
+
+    #[test]
     fn masks_glued_emails() {
         let r = scrub_text("a@b.comc@d.com", None, true).unwrap();
         assert_eq!(r.text, "[EMAIL][EMAIL]");
@@ -998,6 +1017,27 @@ mod tests {
                 .text,
             "[IBAN]"
         );
+    }
+
+    #[test]
+    fn masks_percent_encoded_international_phones() {
+        let langs = vec!["en".to_string()];
+        for (text, expected) in [
+            ("?phone=%2B31612345678&ref=abc123", "?phone=[PHONE]&ref=abc123"),
+            ("?phone=%2b31%206%2012345678", "?phone=[PHONE]"),
+            ("?phone=%2B31+6+12345678&ref=a1", "?phone=[PHONE]&ref=a1"),
+            ("?phone=%2B44%20%280%2920%207946%200958", "?phone=[PHONE]"),
+            ("?next=%2Fa%3Ftel%3D%2B31612345678%26x%3D1", "?next=%2Fa%3Ftel%3D[PHONE]%26x%3D1"),
+            ("?phone=0031%206%2012345678", "?phone=[PHONE]"),
+            ("?phone=0031+6+12345678", "?phone=[PHONE]"),
+            ("tel:+31%206%2012345678", "tel:[PHONE]"),
+            ("?at=2026-03-01T10%3A00%3A00%2B01%3A00", "?at=2026-03-01T10%3A00%3A00%2B01%3A00"),
+            ("?sum=1%2B12345678", "?sum=1%2B12345678"),
+            ("?q=c%2B%2B%2017", "?q=c%2B%2B%2017"),
+        ] {
+            let r = scrub_text(text, Some(&langs), true).unwrap();
+            assert_eq!(r.text, expected);
+        }
     }
 
     #[test]

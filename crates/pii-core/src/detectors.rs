@@ -10,6 +10,15 @@
 //! The NHS detector runs before the national phone forms.
 //! After a lone `1` and a separator the value is a NANP number with country
 //! code and is left to the phone detector.
+//! Percent-encoded emails (`ada%2Bnews%40example.com`, as query strings and URL
+//! userinfo carry them): `%40` between a local part and a dotted domain is
+//! masked whole. Only escapes an address can hold (`+ - . _` and non-ASCII
+//! bytes) belong to it, so `%3D` / `%2F` / `%2C` / `%22` end it like the
+//! characters they stand for, and `%40babel%2Fcore` is left alone.
+//! The international phone form also reads URL encoding: `%2B` for the leading
+//! `+`, `%20` / `%28` / `%29` between groups, and the `+` that form encoding
+//! writes for a space (`%2B31+6+12345678`), except after a literal leading `+`.
+//! It may start right after an escape (`tel%3A%2B31…`).
 //! UK National Insurance numbers (`ssn`, en pack) match `AB123456C` in any
 //! case, with an optional space after the prefix, between digit pairs and
 //! before the suffix, and HMRC prefix rules. `AB 123456 C` needs an uppercase
@@ -253,12 +262,18 @@ fn unspaced_class() -> String {
 
 /// Letters and digits are Unicode (EAI / IDN: ``josé@example.com``,
 /// ``ada@münchen.de``), matching Python's ``\w`` / ``[^\W_]``, except that a
-/// TLD may not mix unspaced scripts with others. TLD chars are ``[^\W\d_]``
-/// as in Python: letters plus letter-like / other numerics (``Ⅻ``, ``²``).
+/// TLD may not mix unspaced scripts with others.
 fn email_pattern() -> String {
+    let tld = email_tld();
+    format!(r"{EMAIL_LOCAL}@[\p{{L}}\p{{N}}-]{{1,63}}(?:\.[\p{{L}}\p{{N}}-]{{1,63}})*\.{tld}")
+}
+
+/// TLD chars are ``[^\W\d_]`` as in Python: letters plus letter-like / other
+/// numerics (``Ⅻ``, ``²``).
+fn email_tld() -> String {
     let unspaced = unspaced_class();
     format!(
-        r"{EMAIL_LOCAL}@[\p{{L}}\p{{N}}-]{{1,63}}(?:\.[\p{{L}}\p{{N}}-]{{1,63}})*\.(?:[[\p{{L}}\p{{Nl}}\p{{No}}]--{unspaced}]{{2,24}}|[[\p{{L}}\p{{Nl}}\p{{No}}]&&{unspaced}]{{2,24}})"
+        r"(?:[[\p{{L}}\p{{Nl}}\p{{No}}]--{unspaced}]{{2,24}}|[[\p{{L}}\p{{Nl}}\p{{No}}]&&{unspaced}]{{2,24}})"
     )
 }
 
@@ -386,7 +401,89 @@ fn email_should_peel(text: &str, start: usize, end: usize) -> bool {
     false
 }
 
+/// Byte value of the ``%XX`` escape at byte offset ``i``.
+fn percent_escape(text: &str, i: usize) -> Option<u8> {
+    let bytes = text.as_bytes().get(i..i + 3)?;
+    if bytes[0] != b'%' {
+        return None;
+    }
+    let hi = (bytes[1] as char).to_digit(16)?;
+    let lo = (bytes[2] as char).to_digit(16)?;
+    Some((hi * 16 + lo) as u8)
+}
+
+/// The domain after a ``%40``, anchored at the start of the slice.
+fn encoded_domain_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        let label = r"(?:[\p{L}\p{N}-]|%[89A-Fa-f][0-9A-Fa-f]){1,63}";
+        build_email_regex(&format!(r"^{label}(?:\.{label})*\.{}", email_tld()))
+    })
+}
+
+/// Start of the local part that ends at ``at`` (``at`` itself when empty).
+///
+/// Walks back at most 64 characters or escapes, never past ``floor``, and
+/// stops at an escape that cannot be part of an address, so the hex digits of
+/// the ``%3D`` in ``email%3Dada%40example.com`` are not read as its name.
+fn encoded_local_start(text: &str, at: usize, floor: usize) -> usize {
+    let mut start = at;
+    for _ in 0..64 {
+        if start >= floor + 3 {
+            if let Some(byte) = percent_escape(text, start - 3) {
+                if !(byte >= 0x80 || matches!(byte, b'+' | b'-' | b'.' | b'_')) {
+                    break;
+                }
+                start -= 3;
+                continue;
+            }
+        }
+        let Some(prev) = text[floor..start].chars().next_back() else {
+            break;
+        };
+        if !(is_letter_or_number(prev) || matches!(prev, '_' | '.' | '+' | '-')) {
+            break;
+        }
+        start -= prev.len_utf8();
+    }
+    start
+}
+
+/// Mask addresses whose ``@`` is percent-encoded (``ada%40example.com``).
+fn scrub_encoded_email(text: &str) -> (Option<String>, u32) {
+    let mut count = 0u32;
+    let mut out: Option<String> = None;
+    let mut last = 0usize;
+    for (at, marker) in text.match_indices("%40") {
+        let start = encoded_local_start(text, at, last);
+        if start == at {
+            continue;
+        }
+        let domain = at + marker.len();
+        let Some(m) = encoded_domain_re().find(&text[domain..]) else {
+            continue;
+        };
+        let end = domain + m.end();
+        let buf = out.get_or_insert_with(|| String::with_capacity(text.len()));
+        buf.push_str(&text[last..start]);
+        let (rep, masked) = emit("[EMAIL]", &text[start..end]);
+        buf.push_str(&rep);
+        last = end;
+        count += u32::from(masked);
+    }
+    if let Some(buf) = out.as_mut() {
+        buf.push_str(&text[last..]);
+    }
+    (out, count)
+}
+
 fn scrub_email(text: &str) -> (Option<String>, u32) {
+    let (literal, count) = scrub_literal_email(text);
+    let (encoded, n) = scrub_encoded_email(literal.as_deref().unwrap_or(text));
+    (encoded.or(literal), count + n)
+}
+
+fn scrub_literal_email(text: &str) -> (Option<String>, u32) {
     let mut count = 0u32;
     let mut out: Option<String> = None;
     let mut last = 0usize;
@@ -1733,8 +1830,9 @@ fn phone_international_re() -> &'static Regex {
             .map(|c| regex::escape(&c.to_string()))
             .collect();
         let phone_sep_extra = phone_sep_extra();
+        let unit = format!(r"[\d{ascii}{phone_sep_extra}]|%2[089]");
         Regex::new(&format!(
-            r"(?:\+|00)\d[\d{ascii}{phone_sep_extra}]{{6,20}}\d"
+            r"\+\d(?:{unit}){{6,20}}\d|(?:00|%2[Bb])\d(?:{unit}|\+){{6,20}}\d"
         ))
         .unwrap()
     })
@@ -1742,6 +1840,10 @@ fn phone_international_re() -> &'static Regex {
 
 /// ASCII separators the international pattern and its rescan both accept.
 const PHONE_INTERNATIONAL_ASCII_SEPS: [char; 5] = [' ', '.', '(', ')', '-'];
+
+/// Percent-encoded separators, the ``(0)`` trunk first so its ``0`` is not
+/// counted as a digit.
+const PHONE_ENCODED_SEPS: [&str; 4] = ["%280%29", "%20", "%28", "%29"];
 
 fn is_phone_international_sep(c: char) -> bool {
     PHONE_INTERNATIONAL_ASCII_SEPS.contains(&c) || is_group_sep(c)
@@ -1764,18 +1866,24 @@ fn is_decimal(c: char) -> bool {
 /// could be a subscriber part, so the whole run is masked.
 fn phone_international_end(text: &str, start: usize) -> usize {
     let rest = &text[start..];
-    let mut i = if rest.starts_with("00") {
-        2
-    } else {
-        usize::from(rest.starts_with('+'))
+    let plus_is_space = !rest.starts_with('+');
+    let mut i = match rest.as_bytes()[0] {
+        b'%' => 3,
+        b'0' => 2,
+        _ => 1,
     };
     let mut end = start;
     let mut digits = 0usize;
     let mut prev = '\0';
     while let Some(c) = rest[i..].chars().next() {
-        if is_phone_international_sep(c) {
+        if is_phone_international_sep(c) || (plus_is_space && c == '+') {
             prev = c;
             i += c.len_utf8();
+            continue;
+        }
+        if let Some(sep) = PHONE_ENCODED_SEPS.iter().find(|s| rest[i..].starts_with(**s)) {
+            prev = c;
+            i += sep.len();
             continue;
         }
         if !is_decimal(c) {
@@ -1888,7 +1996,8 @@ fn scrub_phone_international(text: &str) -> (Option<String>, u32) {
         phone_international_re(),
         "[PHONE]",
         |s, _| {
-            if phone_left_ok(text, s) {
+            let after_escape = s >= 3 && percent_escape(text, s - 3).is_some();
+            if after_escape || phone_left_ok(text, s) {
                 phone_international_end(text, s)
             } else {
                 s

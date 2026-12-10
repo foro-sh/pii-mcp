@@ -97,7 +97,7 @@ not stack a second in-process NER beside it.
 
 | AP example / category                         | Detector                               | Notes                           |
 | --------------------------------------------- | -------------------------------------- | ------------------------------- |
-| e-mail / contact                              | `email`, `phone`                       | Incl. Unicode (EAI/IDN) email   |
+| e-mail / contact                              | `email`, `phone`                       | Incl. Unicode (EAI/IDN) email and URL-encoded (`%40`, `%2B`) email / international phone |
 | IP-adres                                      | `ip`                                   | Indirect identifier             |
 | Locatiegegevens                               | `location`                             | Decimal and DMS lat/lon         |
 | Financiële gegevens                           | `iban`, `credit_card`, `bic`, `vat_id` | NL BTW / DE USt-IdNr / UK VAT   |
