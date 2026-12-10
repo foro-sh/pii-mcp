@@ -36,6 +36,43 @@ class TestEmail:
         result = scrub_text("ping @octocat about this")
         assert result["found"] is False
 
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("/account?email=klant%40example.nl&ref=abc123", "/account?email=[EMAIL]&ref=abc123"),
+            ("?email=jos%C3%A9.o%2Bnews%40mail.example.co.uk#top", "?email=[EMAIL]#top"),
+            ("?email=ada%40m%C3%BCnchen.de", "?email=[EMAIL]"),
+            ("?next=%2Fa%3Femail%3Dada%40example.com%26x%3D1", "?next=%2Fa%3Femail%3D[EMAIL]%26x%3D1"),
+            ("?to=ada%40example.com%2Cbob%40example.org", "?to=[EMAIL]%2C[EMAIL]"),
+            ("?q=%7B%22email%22%3A%22ada%40example.com%22%7D", "?q=%7B%22email%22%3A%22[EMAIL]%22%7D"),
+            ("smtp://ada%40example.com@localhost:25", "smtp://[EMAIL]@localhost:25"),
+            ("smtp://ada%40example.com:s3cret@mail.test", "smtp://[EMAIL]:[SECRET]@mail.test"),
+        ],
+    )
+    def test_masks_percent_encoded(self, text: str, expected: str) -> None:
+        result = scrub_text(text, languages=[])
+        assert result["text"] == expected
+        assert result["counts"]["email"] == expected.count("[EMAIL]")
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "https://registry.npmjs.org/%40babel%2Fcore",
+            "https://unpkg.com/lodash%404.17.21/lodash.js",
+            "?handle=%40example.nl",
+            "?ratio=a%40b",
+            "?sig=Zm9v%2BYmFy%2F%3D%40",
+        ],
+    )
+    def test_leaves_encoded_at_without_an_address(self, text: str) -> None:
+        assert scrub_text(text, languages=[])["text"] == text
+
+    def test_redos_percent_encoded(self) -> None:
+        for text in ("a" * 50_000 + "%40", "a%40" * 20_000, "%40a" + ".1" * 50_000, "%C3%A9" * 20_000 + "%40x"):
+            start = time.perf_counter()
+            scrub_text(text, languages=[])
+            assert time.perf_counter() - start < 2.0
+
     def test_redos_bounded_local_part(self) -> None:
         text = "x" * 999_970 + " contact ada@example.com now"
         start = time.perf_counter()

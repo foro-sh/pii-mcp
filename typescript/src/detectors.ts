@@ -11,6 +11,11 @@
  *   Local part, domain labels, and TLD accept Unicode letters (EAI / IDN).
  *   When a TLD absorbs a following IBAN/card/IP/MAC/location, the match is
  *   shortened so both hits still redact.
+ * - Percent-encoded email (``ada%2Bnews%40example.com``, as query strings and
+ *   URL userinfo carry it): ``%40`` between a local part and a dotted domain is
+ *   masked whole. Only escapes an address can hold (``+ - . _`` and non-ASCII
+ *   bytes) belong to it, so ``%3D`` / ``%2F`` / ``%2C`` / ``%22`` end it like the
+ *   characters they stand for, and ``%40babel%2Fcore`` is left alone.
  * - Spaced IBANs use separate upper- and lower-case optional-space patterns so a
  *   trailing word is not swallowed by a mixed-case class. Further patterns allow
  *   mixed case and hyphen/tab/nbsp/slash separators, plus a single hyphen after
@@ -502,7 +507,66 @@ function findEmail(text: string, pos: number): [number, number] | null {
   return null;
 }
 
-function scrubEmail(text: string): { text: string; count: number } {
+const PERCENT_ESCAPE_RE = /^%[0-9A-Fa-f]{2}$/;
+const HIGH_BYTE_ESCAPE = "%[89A-Fa-f][0-9A-Fa-f]";
+const ENCODED_LOCAL_ESCAPE_RE = new RegExp(`^(?:%2[BbDdEe]|%5[Ff]|${HIGH_BYTE_ESCAPE})$`);
+const ENCODED_LABEL = String.raw`(?:[\p{L}\p{N}\-]|${HIGH_BYTE_ESCAPE}){1,63}`;
+const ENCODED_DOMAIN_RE = new RegExp(
+  String.raw`${ENCODED_LABEL}(?:\.${ENCODED_LABEL})*\.${EMAIL_TLD}`,
+  "uy",
+);
+
+/**
+ * Start of the local part that ends at ``at`` (``at`` itself when empty).
+ *
+ * Walks back at most 64 characters or escapes, never past ``floor``, and stops
+ * at an escape that cannot be part of an address, so the hex digits of the
+ * ``%3D`` in ``email%3Dada%40example.com`` are not read as its name.
+ */
+function encodedLocalStart(text: string, at: number, floor: number): number {
+  let start = at;
+  for (let n = 0; n < 64 && start > floor; n += 1) {
+    const escape = start - 3 >= floor ? text.slice(start - 3, start) : "";
+    if (PERCENT_ESCAPE_RE.test(escape)) {
+      if (!ENCODED_LOCAL_ESCAPE_RE.test(escape)) {
+        break;
+      }
+      start -= 3;
+      continue;
+    }
+    const prev = insideSurrogatePair(text, start - 1) ? start - 2 : start - 1;
+    if (prev < floor || text[prev] === "%" || !EMAIL_LOCAL_CHAR_RE.test(charAt(text, prev))) {
+      break;
+    }
+    start = prev;
+  }
+  return start;
+}
+
+/** Mask addresses whose ``@`` is percent-encoded (``ada%40example.com``). */
+function scrubEncodedEmail(text: string): { text: string; count: number } {
+  let count = 0;
+  let out = "";
+  let last = 0;
+  for (let at = text.indexOf("%40"); at !== -1; at = text.indexOf("%40", at + 3)) {
+    const start = encodedLocalStart(text, at, last);
+    if (start === at) {
+      continue;
+    }
+    ENCODED_DOMAIN_RE.lastIndex = at + 3;
+    if (!ENCODED_DOMAIN_RE.test(text)) {
+      continue;
+    }
+    const end = ENCODED_DOMAIN_RE.lastIndex;
+    const r = mask("[EMAIL]", text.slice(start, end));
+    out += text.slice(last, start) + r.text;
+    last = end;
+    if (r.masked) count += 1;
+  }
+  return { text: out + text.slice(last), count };
+}
+
+function scrubLiteralEmail(text: string): { text: string; count: number } {
   let count = 0;
   const parts: string[] = [];
   let last = 0;
@@ -544,6 +608,12 @@ function scrubEmail(text: string): { text: string; count: number } {
   }
   parts.push(text.slice(last));
   return { text: parts.join(""), count };
+}
+
+function scrubEmail(text: string): { text: string; count: number } {
+  const literal = scrubLiteralEmail(text);
+  const encoded = scrubEncodedEmail(literal.text);
+  return { text: encoded.text, count: literal.count + encoded.count };
 }
 
 export const emailDetector: Detector = { type: "email", scrub: scrubEmail };

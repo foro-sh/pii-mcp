@@ -268,7 +268,55 @@ function findEmail(text, pos) {
   }
   return null;
 }
-function scrubEmail(text) {
+var PERCENT_ESCAPE_RE = /^%[0-9A-Fa-f]{2}$/;
+var HIGH_BYTE_ESCAPE = "%[89A-Fa-f][0-9A-Fa-f]";
+var ENCODED_LOCAL_ESCAPE_RE = new RegExp(`^(?:%2[BbDdEe]|%5[Ff]|${HIGH_BYTE_ESCAPE})$`);
+var ENCODED_LABEL = String.raw`(?:[\p{L}\p{N}\-]|${HIGH_BYTE_ESCAPE}){1,63}`;
+var ENCODED_DOMAIN_RE = new RegExp(
+  String.raw`${ENCODED_LABEL}(?:\.${ENCODED_LABEL})*\.${EMAIL_TLD}`,
+  "uy"
+);
+function encodedLocalStart(text, at, floor) {
+  let start = at;
+  for (let n = 0; n < 64 && start > floor; n += 1) {
+    const escape = start - 3 >= floor ? text.slice(start - 3, start) : "";
+    if (PERCENT_ESCAPE_RE.test(escape)) {
+      if (!ENCODED_LOCAL_ESCAPE_RE.test(escape)) {
+        break;
+      }
+      start -= 3;
+      continue;
+    }
+    const prev = insideSurrogatePair(text, start - 1) ? start - 2 : start - 1;
+    if (prev < floor || text[prev] === "%" || !EMAIL_LOCAL_CHAR_RE.test(charAt(text, prev))) {
+      break;
+    }
+    start = prev;
+  }
+  return start;
+}
+function scrubEncodedEmail(text) {
+  let count = 0;
+  let out = "";
+  let last = 0;
+  for (let at = text.indexOf("%40"); at !== -1; at = text.indexOf("%40", at + 3)) {
+    const start = encodedLocalStart(text, at, last);
+    if (start === at) {
+      continue;
+    }
+    ENCODED_DOMAIN_RE.lastIndex = at + 3;
+    if (!ENCODED_DOMAIN_RE.test(text)) {
+      continue;
+    }
+    const end = ENCODED_DOMAIN_RE.lastIndex;
+    const r = mask("[EMAIL]", text.slice(start, end));
+    out += text.slice(last, start) + r.text;
+    last = end;
+    if (r.masked) count += 1;
+  }
+  return { text: out + text.slice(last), count };
+}
+function scrubLiteralEmail(text) {
   let count = 0;
   const parts = [];
   let last = 0;
@@ -306,6 +354,11 @@ function scrubEmail(text) {
   }
   parts.push(text.slice(last));
   return { text: parts.join(""), count };
+}
+function scrubEmail(text) {
+  const literal = scrubLiteralEmail(text);
+  const encoded = scrubEncodedEmail(literal.text);
+  return { text: encoded.text, count: literal.count + encoded.count };
 }
 var emailDetector = { type: "email", scrub: scrubEmail };
 var SEP_SPACE_CHARS = String.raw` \t\r\n\xa0\u2000-\u200a\u202f\u3000`;

@@ -13,6 +13,11 @@ Patterns:
   When a TLD absorbs a following IBAN/card/IP/MAC/location
   (``ada@example.comNL91…`` / ``…com192.0.2.1`` / ``…comaa:bb:…``), the match
   is shortened so both hits still redact.
+- Percent-encoded email (``ada%2Bnews%40example.com``, as query strings and
+  URL userinfo carry it): ``%40`` between a local part and a dotted domain is
+  masked whole. Only escapes an address can hold (``+ - . _`` and non-ASCII
+  bytes) belong to it, so ``%3D`` / ``%2F`` / ``%2C`` / ``%22`` end it like the
+  characters they stand for, and ``%40babel%2Fcore`` is left alone.
 - Spaced IBANs use separate upper- and lower-case optional-space patterns so a
   trailing word is not swallowed by a mixed-case class. A fourth pattern allows
   mixed case and hyphen/tab/nbsp/slash separators when groups are explicitly separated
@@ -446,7 +451,56 @@ def _find_email(text: str, pos: int) -> re.Match[str] | None:
     return None
 
 
-def _scrub_email(text: str) -> tuple[str, int]:
+_PERCENT_ESCAPE_RE = re.compile(r"%[0-9A-Fa-f]{2}")
+_HIGH_BYTE_ESCAPE = r"%[89A-Fa-f][0-9A-Fa-f]"
+_ENCODED_LOCAL_ESCAPE_RE = re.compile(rf"%2[BbDdEe]|%5[Ff]|{_HIGH_BYTE_ESCAPE}")
+_ENCODED_LABEL = rf"(?:{_EMAIL_ALNUM}|-|{_HIGH_BYTE_ESCAPE}){{1,63}}"
+_ENCODED_DOMAIN_RE = re.compile(rf"{_ENCODED_LABEL}(?:\.{_ENCODED_LABEL})*\.{_EMAIL_TLD}")
+
+
+def _encoded_local_start(text: str, at: int, floor: int) -> int:
+    """Start of the local part that ends at ``at`` (``at`` itself when empty).
+
+    Walks back at most 64 characters or escapes, never past ``floor``, and
+    stops at an escape that cannot be part of an address, so the hex digits of
+    the ``%3D`` in ``email%3Dada%40example.com`` are not read as its name.
+    """
+    start = at
+    for _ in range(64):
+        if start - 3 >= floor and _PERCENT_ESCAPE_RE.match(text, start - 3):
+            if _ENCODED_LOCAL_ESCAPE_RE.match(text, start - 3) is None:
+                break
+            start -= 3
+        elif start > floor and (text[start - 1].isalnum() or text[start - 1] in "_.+-"):
+            start -= 1
+        else:
+            break
+    return start
+
+
+def _scrub_encoded_email(text: str) -> tuple[str, int]:
+    """Mask addresses whose ``@`` is percent-encoded (``ada%40example.com``)."""
+    count = 0
+    parts: list[str] = []
+    last = 0
+    at = text.find("%40")
+    while at != -1:
+        start = _encoded_local_start(text, at, last)
+        domain = _ENCODED_DOMAIN_RE.match(text, at + 3) if start < at else None
+        if domain is not None:
+            replacement, masked = emit("[EMAIL]", text[start : domain.end()])
+            parts.append(text[last:start])
+            parts.append(replacement)
+            last = domain.end()
+            count += masked
+        at = text.find("%40", at + 3)
+    if not parts:
+        return text, 0
+    parts.append(text[last:])
+    return "".join(parts), count
+
+
+def _scrub_literal_email(text: str) -> tuple[str, int]:
     """Mask emails; shorten when the TLD absorbed a following structured hit."""
     count = 0
     parts: list[str] = []
@@ -481,6 +535,12 @@ def _scrub_email(text: str) -> tuple[str, int]:
         return text, 0
     parts.append(text[last:])
     return "".join(parts), count
+
+
+def _scrub_email(text: str) -> tuple[str, int]:
+    out, count = _scrub_literal_email(text)
+    out, n = _scrub_encoded_email(out)
+    return out, count + n
 
 
 email_detector = Detector(type="email", scrub=_scrub_email)
