@@ -1040,22 +1040,30 @@ function digitCount(text) {
 }
 var PHONE_SEP_EXTRA = GROUP_SPACES + GROUP_DASHES;
 var PHONE_INTERNATIONAL_SEPS = String.raw` .()\-${PHONE_SEP_EXTRA}`;
+var PHONE_INTERNATIONAL_UNIT = String.raw`[\d${PHONE_INTERNATIONAL_SEPS}]|%2[089]`;
 var PHONE_INTERNATIONAL_RE = new RegExp(
-  String.raw`(?<![\w+])(?:\+|00)\d[\d${PHONE_INTERNATIONAL_SEPS}]{6,20}\d`,
+  String.raw`(?:(?<![\w+])|(?<=%[0-9A-Fa-f]{2}))` + String.raw`(?:\+\d(?:${PHONE_INTERNATIONAL_UNIT}){6,20}\d` + String.raw`|(?:00|%2[Bb])\d(?:${PHONE_INTERNATIONAL_UNIT}|\+){6,20}\d)`,
   "g"
 );
 var PHONE_INTERNATIONAL_SEP_RE = new RegExp(`[${PHONE_INTERNATIONAL_SEPS}]`);
+var PHONE_ENCODED_SEP_RE = /%280%29|%2[089]/y;
 function isAsciiDigit(ch) {
   return ch !== void 0 && ch >= "0" && ch <= "9";
 }
 function phoneInternationalEnd(text, start) {
-  const isSep = (k) => k < text.length && PHONE_INTERNATIONAL_SEP_RE.test(text[k]);
+  const plusIsSpace = text[start] !== "+";
+  const isSep = (k) => k < text.length && (PHONE_INTERNATIONAL_SEP_RE.test(text[k]) || plusIsSpace && text[k] === "+");
   let end = start;
   let digits = 0;
-  let i = text.startsWith("00", start) ? start + 2 : text[start] === "+" ? start + 1 : start;
+  let i = start + (text[start] === "%" ? 3 : text[start] === "0" ? 2 : 1);
   while (i < text.length) {
     if (isSep(i)) {
       i += 1;
+      continue;
+    }
+    PHONE_ENCODED_SEP_RE.lastIndex = i;
+    if (PHONE_ENCODED_SEP_RE.test(text)) {
+      i = PHONE_ENCODED_SEP_RE.lastIndex;
       continue;
     }
     if (!isAsciiDigit(text[i])) {

@@ -134,7 +134,11 @@ Patterns:
   national (allows ``/`` and parentheses; rejects hex-digest glue), NANP, DE
   national (DE excludes exact Dutch ``06…`` 10-digit mobiles and separator-free
   12-digit UPC collisions; same hex-glue guard). All phone forms also accept
-  nbsp, thin / narrow nbsp, and unicode dashes between groups.
+  nbsp, thin / narrow nbsp, and unicode dashes between groups. The
+  international form also reads URL encoding: ``%2B`` for the leading ``+``,
+  ``%20`` / ``%28`` / ``%29`` between groups, and the ``+`` that form
+  encoding writes for a space (``%2B31+6+12345678``), except after a literal
+  leading ``+``. It may start right after an escape (``tel%3A%2B31…``).
 - BSN spaced/dotted/hyphenated ``111-222-333`` groups.
 - BE rijksregisternummer (``bsn``): grouped ``YY.MM.DD-SSS.CC`` only (dot,
   space, nbsp, or hyphen between any of the five groups), mod-97 check
@@ -1422,10 +1426,14 @@ _PHONE_SEP_EXTRA = _GROUP_SPACES + _GROUP_DASHES
 # the run.
 # Separators the international pattern and its rescan both accept.
 _PHONE_INTERNATIONAL_SEP_CHARS = " .()-" + _PHONE_SEP_EXTRA
+_PHONE_INTERNATIONAL_UNIT = rf"[\d{re.escape(_PHONE_INTERNATIONAL_SEP_CHARS)}]|%2[089]"
 PHONE_INTERNATIONAL_RE = re.compile(
-    rf"(?<![\w+])(?:\+|00)\d[\d{re.escape(_PHONE_INTERNATIONAL_SEP_CHARS)}]{{6,20}}\d"
+    rf"(?:(?<![\w+])|(?<=%[0-9A-Fa-f]{{2}}))"
+    rf"(?:\+\d(?:{_PHONE_INTERNATIONAL_UNIT}){{6,20}}\d"
+    rf"|(?:00|%2[Bb])\d(?:{_PHONE_INTERNATIONAL_UNIT}|\+){{6,20}}\d)"
 )
 _PHONE_INTERNATIONAL_SEPS = frozenset(_PHONE_INTERNATIONAL_SEP_CHARS)
+_PHONE_ENCODED_SEP_RE = re.compile(r"%280%29|%2[089]")
 
 
 def _phone_international_end(text: str, start: int, _end: int) -> int:
@@ -1441,14 +1449,15 @@ def _phone_international_end(text: str, start: int, _end: int) -> int:
     """
     end = start
     digits = 0
-    if text.startswith("00", start):
-        i = start + 2
-    else:
-        i = start + 1 if text[start] == "+" else start
+    plus_is_space = text[start] != "+"
+    i = start + {"+": 1, "0": 2, "%": 3}[text[start]]
     while i < len(text):
         ch = text[i]
-        if ch in _PHONE_INTERNATIONAL_SEPS:
+        if ch in _PHONE_INTERNATIONAL_SEPS or (plus_is_space and ch == "+"):
             i += 1
+            continue
+        if (sep := _PHONE_ENCODED_SEP_RE.match(text, i)) is not None:
+            i = sep.end()
             continue
         if not ch.isdecimal():
             break

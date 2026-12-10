@@ -15,6 +15,10 @@
 //! masked whole. Only escapes an address can hold (`+ - . _` and non-ASCII
 //! bytes) belong to it, so `%3D` / `%2F` / `%2C` / `%22` end it like the
 //! characters they stand for, and `%40babel%2Fcore` is left alone.
+//! The international phone form also reads URL encoding: `%2B` for the leading
+//! `+`, `%20` / `%28` / `%29` between groups, and the `+` that form encoding
+//! writes for a space (`%2B31+6+12345678`), except after a literal leading `+`.
+//! It may start right after an escape (`tel%3A%2B31…`).
 //! UK National Insurance numbers (`ssn`, en pack) match `AB123456C` in any
 //! case, with an optional space after the prefix, between digit pairs and
 //! before the suffix, and HMRC prefix rules. `AB 123456 C` needs an uppercase
@@ -1826,8 +1830,9 @@ fn phone_international_re() -> &'static Regex {
             .map(|c| regex::escape(&c.to_string()))
             .collect();
         let phone_sep_extra = phone_sep_extra();
+        let unit = format!(r"[\d{ascii}{phone_sep_extra}]|%2[089]");
         Regex::new(&format!(
-            r"(?:\+|00)\d[\d{ascii}{phone_sep_extra}]{{6,20}}\d"
+            r"\+\d(?:{unit}){{6,20}}\d|(?:00|%2[Bb])\d(?:{unit}|\+){{6,20}}\d"
         ))
         .unwrap()
     })
@@ -1835,6 +1840,10 @@ fn phone_international_re() -> &'static Regex {
 
 /// ASCII separators the international pattern and its rescan both accept.
 const PHONE_INTERNATIONAL_ASCII_SEPS: [char; 5] = [' ', '.', '(', ')', '-'];
+
+/// Percent-encoded separators, the ``(0)`` trunk first so its ``0`` is not
+/// counted as a digit.
+const PHONE_ENCODED_SEPS: [&str; 4] = ["%280%29", "%20", "%28", "%29"];
 
 fn is_phone_international_sep(c: char) -> bool {
     PHONE_INTERNATIONAL_ASCII_SEPS.contains(&c) || is_group_sep(c)
@@ -1857,18 +1866,24 @@ fn is_decimal(c: char) -> bool {
 /// could be a subscriber part, so the whole run is masked.
 fn phone_international_end(text: &str, start: usize) -> usize {
     let rest = &text[start..];
-    let mut i = if rest.starts_with("00") {
-        2
-    } else {
-        usize::from(rest.starts_with('+'))
+    let plus_is_space = !rest.starts_with('+');
+    let mut i = match rest.as_bytes()[0] {
+        b'%' => 3,
+        b'0' => 2,
+        _ => 1,
     };
     let mut end = start;
     let mut digits = 0usize;
     let mut prev = '\0';
     while let Some(c) = rest[i..].chars().next() {
-        if is_phone_international_sep(c) {
+        if is_phone_international_sep(c) || (plus_is_space && c == '+') {
             prev = c;
             i += c.len_utf8();
+            continue;
+        }
+        if let Some(sep) = PHONE_ENCODED_SEPS.iter().find(|s| rest[i..].starts_with(**s)) {
+            prev = c;
+            i += sep.len();
             continue;
         }
         if !is_decimal(c) {
@@ -1981,7 +1996,8 @@ fn scrub_phone_international(text: &str) -> (Option<String>, u32) {
         phone_international_re(),
         "[PHONE]",
         |s, _| {
-            if phone_left_ok(text, s) {
+            let after_escape = s >= 3 && percent_escape(text, s - 3).is_some();
+            if after_escape || phone_left_ok(text, s) {
                 phone_international_end(text, s)
             } else {
                 s

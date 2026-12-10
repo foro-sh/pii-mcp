@@ -770,6 +770,38 @@ class TestPhone:
         result = scrub_text("call 0031612345678 now")
         assert result["text"] == "call [PHONE] now"
 
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("?phone=%2B31612345678&ref=abc123", "?phone=[PHONE]&ref=abc123"),
+            ("?phone=%2b31%206%2012345678", "?phone=[PHONE]"),
+            ("?phone=%2B31+6+12345678&ref=a1", "?phone=[PHONE]&ref=a1"),
+            ("?phone=%2B44%20%280%2920%207946%200958", "?phone=[PHONE]"),
+            ("?next=%2Fa%3Ftel%3D%2B31612345678%26x%3D1", "?next=%2Fa%3Ftel%3D[PHONE]%26x%3D1"),
+            ("?phone=0031%206%2012345678", "?phone=[PHONE]"),
+            ("?phone=0031+6+12345678", "?phone=[PHONE]"),
+            ("tel:+31%206%2012345678", "tel:[PHONE]"),
+            ("?text=Bel%20+31612345678%20graag", "?text=Bel%20[PHONE]%20graag"),
+        ],
+    )
+    def test_masks_percent_encoded_international(self, text: str, expected: str) -> None:
+        result = scrub_text(text, languages=["en"])
+        assert result["text"] == expected
+        assert result["counts"]["phone"] == 1
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "?at=2026-03-01T10%3A00%3A00%2B01%3A00",
+            "?at=2026-03-01T10:00:00%2B0100&page=12345678",
+            "?sum=1%2B12345678",
+            "?q=c%2B%2B%2017",
+            "?q=%2B31%20612",
+        ],
+    )
+    def test_leaves_encoded_plus_without_a_number(self, text: str) -> None:
+        assert scrub_text(text, languages=["en"])["text"] == text
+
     def test_masks_dutch_national(self) -> None:
         result = scrub_text("reach 06 12345678 or 0612345678")
         assert result["text"] == "reach [PHONE] or [PHONE]"

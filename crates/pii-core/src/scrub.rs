@@ -1020,6 +1020,27 @@ mod tests {
     }
 
     #[test]
+    fn masks_percent_encoded_international_phones() {
+        let langs = vec!["en".to_string()];
+        for (text, expected) in [
+            ("?phone=%2B31612345678&ref=abc123", "?phone=[PHONE]&ref=abc123"),
+            ("?phone=%2b31%206%2012345678", "?phone=[PHONE]"),
+            ("?phone=%2B31+6+12345678&ref=a1", "?phone=[PHONE]&ref=a1"),
+            ("?phone=%2B44%20%280%2920%207946%200958", "?phone=[PHONE]"),
+            ("?next=%2Fa%3Ftel%3D%2B31612345678%26x%3D1", "?next=%2Fa%3Ftel%3D[PHONE]%26x%3D1"),
+            ("?phone=0031%206%2012345678", "?phone=[PHONE]"),
+            ("?phone=0031+6+12345678", "?phone=[PHONE]"),
+            ("tel:+31%206%2012345678", "tel:[PHONE]"),
+            ("?at=2026-03-01T10%3A00%3A00%2B01%3A00", "?at=2026-03-01T10%3A00%3A00%2B01%3A00"),
+            ("?sum=1%2B12345678", "?sum=1%2B12345678"),
+            ("?q=c%2B%2B%2017", "?q=c%2B%2B%2017"),
+        ] {
+            let r = scrub_text(text, Some(&langs), true).unwrap();
+            assert_eq!(r.text, expected);
+        }
+    }
+
+    #[test]
     fn masks_nl_phone_spaced_dash() {
         let langs = vec!["nl".to_string()];
         for value in ["06 - 12 34 56 78", "020 - 123 45 67", "0513 \u{2013} 123 456"] {

@@ -363,6 +363,36 @@ describe("scrubText", () => {
     }
   });
 
+  it("masks percent-encoded international phones in URLs", () => {
+    for (const [text, expected] of [
+      ["?phone=%2B31612345678&ref=abc123", "?phone=[PHONE]&ref=abc123"],
+      ["?phone=%2b31%206%2012345678", "?phone=[PHONE]"],
+      ["?phone=%2B31+6+12345678&ref=a1", "?phone=[PHONE]&ref=a1"],
+      ["?phone=%2B44%20%280%2920%207946%200958", "?phone=[PHONE]"],
+      ["?next=%2Fa%3Ftel%3D%2B31612345678%26x%3D1", "?next=%2Fa%3Ftel%3D[PHONE]%26x%3D1"],
+      ["?phone=0031%206%2012345678", "?phone=[PHONE]"],
+      ["?phone=0031+6+12345678", "?phone=[PHONE]"],
+      ["tel:+31%206%2012345678", "tel:[PHONE]"],
+      ["?text=Bel%20+31612345678%20graag", "?text=Bel%20[PHONE]%20graag"],
+    ] as const) {
+      const result = scrubText(text, { languages: ["en"] });
+      expect(result.text).toBe(expected);
+      expect(result.counts.phone).toBe(1);
+    }
+  });
+
+  it("leaves %2B without a phone number after it alone", () => {
+    for (const text of [
+      "?at=2026-03-01T10%3A00%3A00%2B01%3A00",
+      "?at=2026-03-01T10:00:00%2B0100&page=12345678",
+      "?sum=1%2B12345678",
+      "?q=c%2B%2B%2017",
+      "?q=%2B31%20612",
+    ]) {
+      expect(scrubText(text, { languages: ["en"] }).text).toBe(text);
+    }
+  });
+
   it("skips BSN without nl", () => {
     const result = scrubText("BSN 100000009 on file", { languages: ["en"] });
     expect(result.text).toBe("BSN 100000009 on file");

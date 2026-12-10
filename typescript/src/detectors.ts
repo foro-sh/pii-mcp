@@ -129,7 +129,11 @@
  *   it holds more than one number), NL national (allows ``/`` and parentheses; rejects hex-digest glue),
  *   NANP, DE national (DE excludes exact Dutch ``06…`` 10-digit mobiles; same
  *   hex-glue guard). All phone forms also accept nbsp, thin / narrow nbsp, and
- *   unicode dashes between groups.
+ *   unicode dashes between groups. The international form also reads URL
+ *   encoding: ``%2B`` for the leading ``+``, ``%20`` / ``%28`` / ``%29`` between
+ *   groups, and the ``+`` that form encoding writes for a space
+ *   (``%2B31+6+12345678``), except after a literal leading ``+``. It may start
+ *   right after an escape (``tel%3A%2B31…``).
  * - BSN spaced/dotted/hyphenated ``111-222-333`` groups.
  * - BE rijksregisternummer (``bsn``): grouped ``YY.MM.DD-SSS.CC`` only (dot,
  *   space, nbsp, or hyphen between any of the five groups), mod-97 check
@@ -1536,12 +1540,16 @@ const PHONE_SEP_EXTRA = GROUP_SPACES + GROUP_DASHES;
 // run.
 // Separators the international pattern and its rescan both accept.
 const PHONE_INTERNATIONAL_SEPS = String.raw` .()\-${PHONE_SEP_EXTRA}`;
+const PHONE_INTERNATIONAL_UNIT = String.raw`[\d${PHONE_INTERNATIONAL_SEPS}]|%2[089]`;
 const PHONE_INTERNATIONAL_RE = new RegExp(
-  String.raw`(?<![\w+])(?:\+|00)\d[\d${PHONE_INTERNATIONAL_SEPS}]{6,20}\d`,
+  String.raw`(?:(?<![\w+])|(?<=%[0-9A-Fa-f]{2}))` +
+    String.raw`(?:\+\d(?:${PHONE_INTERNATIONAL_UNIT}){6,20}\d` +
+    String.raw`|(?:00|%2[Bb])\d(?:${PHONE_INTERNATIONAL_UNIT}|\+){6,20}\d)`,
   "g",
 );
 
 const PHONE_INTERNATIONAL_SEP_RE = new RegExp(`[${PHONE_INTERNATIONAL_SEPS}]`);
+const PHONE_ENCODED_SEP_RE = /%280%29|%2[089]/y;
 
 function isAsciiDigit(ch: string | undefined): boolean {
   return ch !== undefined && ch >= "0" && ch <= "9";
@@ -1559,14 +1567,21 @@ function isAsciiDigit(ch: string | undefined): boolean {
  * as JS ``\d`` is.
  */
 function phoneInternationalEnd(text: string, start: number): number {
+  const plusIsSpace = text[start] !== "+";
   const isSep = (k: number) =>
-    k < text.length && PHONE_INTERNATIONAL_SEP_RE.test(text[k]!);
+    k < text.length &&
+    (PHONE_INTERNATIONAL_SEP_RE.test(text[k]!) || (plusIsSpace && text[k] === "+"));
   let end = start;
   let digits = 0;
-  let i = text.startsWith("00", start) ? start + 2 : text[start] === "+" ? start + 1 : start;
+  let i = start + (text[start] === "%" ? 3 : text[start] === "0" ? 2 : 1);
   while (i < text.length) {
     if (isSep(i)) {
       i += 1;
+      continue;
+    }
+    PHONE_ENCODED_SEP_RE.lastIndex = i;
+    if (PHONE_ENCODED_SEP_RE.test(text)) {
+      i = PHONE_ENCODED_SEP_RE.lastIndex;
       continue;
     }
     if (!isAsciiDigit(text[i])) {
