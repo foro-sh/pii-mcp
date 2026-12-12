@@ -26,6 +26,8 @@ NL BTW before BSN, DE/NL passport after) → street + house number per pack
 The UK VAT number runs right after the universal detectors when ``en``:
 the international phone form reads ``GB 001 7891 92`` as a ``00`` dial
 prefix, and BSN / SSN take the bare body of ``GB 123456782``.
+The UK driving licence number runs right after it, before any phone or
+digit-run detector can take its 6-digit middle group.
 
 MCP binary content is left unscrubbed (foro-pii ``binaryKey`` parity): on an
 object with ``type`` of ``image`` or ``audio`` and a string ``data``, that
@@ -60,6 +62,7 @@ from pii_mcp.detectors import (
     dob_de_detector,
     dob_en_detector,
     dob_nl_detector,
+    gb_driving_licence_detector,
     gb_vat_detector,
     itin_detector,
     nhs_detector,
@@ -254,6 +257,7 @@ def _detectors_for(languages: Sequence[str] | None) -> tuple[Detector, ...]:
     pack: list[Detector] = list(UNIVERSAL_DETECTORS)
     if "en" in langs:
         pack.append(gb_vat_detector)
+        pack.append(gb_driving_licence_detector)
     if langs:
         pack.append(phone_international_detector)
     if "en" in langs:
