@@ -738,6 +738,50 @@ mod tests {
     }
 
     #[test]
+    fn masks_only_valid_uk_driving_licence_numbers_in_en_pack() {
+        let en = [LanguageCode::En];
+        for value in [
+            "MORGA753116SM9IJ",
+            "MORGA 753116 SM9IJ",
+            "MORGA\u{a0}753116\u{a0}SM9IJ",
+            "LEE99862225J99AB",
+            "SMITH051019JA9AB",
+            "O9999702108J9901",
+        ] {
+            let r = scrub_text_langs(&format!("Licence {value} on file"), &en, true).unwrap();
+            assert_eq!(r.text, "Licence [PASSPORT] on file");
+            assert_eq!(r.counts["passport"], 1);
+        }
+        for value in [
+            "MORGA713116SM9IJ",
+            "MORGA750116SM9IJ",
+            "MORGA763116SM9IJ",
+            "MORGA705006SM9IJ",
+            "MORGA705326SM9IJ",
+            "ABCDE123456AB1CD",
+            "MO9GA753116SM9IJ",
+            "MORGA7531169M9IJ",
+            "MORGA753116SMXIJ",
+            "morga753116sm9ij",
+            "XMORGA753116SM9IJ",
+            "MORGA753116SM9IJX",
+        ] {
+            let r = scrub_text_langs(value, &en, true).unwrap();
+            assert_eq!(r.text, value);
+            assert_eq!(r.counts["passport"], 0);
+        }
+        let r = scrub_text_langs("MORGA753116SM9IJ 35", &en, true).unwrap();
+        assert_eq!(r.text, "[PASSPORT] 35");
+        let nl_de = [LanguageCode::Nl, LanguageCode::De];
+        let r = scrub_text_langs("MORGA753116SM9IJ", &nl_de, true).unwrap();
+        assert_eq!(r.text, "MORGA753116SM9IJ");
+        let all = [LanguageCode::En, LanguageCode::Nl, LanguageCode::De];
+        let r = scrub_text_langs("Licence no. MORGA753116SM9IJ", &all, true).unwrap();
+        assert_eq!(r.text, "Licence no. [PASSPORT]");
+        assert_eq!(r.counts["passport"], 1);
+    }
+
+    #[test]
     fn ipv6_embedded_in_unicode_word_stays_outside_the_word() {
         let text = "Hauptstraße64:ff9b::142.227.134.185";
         let r = scrub_text(text, None, true).unwrap();

@@ -24,6 +24,12 @@
 //! first three digits are 100 or above. The detector runs before the
 //! international phone form, which reads `GB 001 7891 92` as a `00` dial
 //! prefix, and before BSN and SSN take the bare body of `GB 123456782`.
+//! UK driving licence numbers (`passport`, en pack) match the uppercase
+//! 16-character DVLA driver number, compact or in its printed `MORGA 753116
+//! SM9IJ` groups: surname padded with `9`, birth month `01`-`12` or `51`-`62`,
+//! day `01`-`31`, initials, a digit and two check characters. The check
+//! characters have no public algorithm, so the match is format-only. It runs
+//! right after the UK VAT number.
 //! BE rijksregisternummer (`bsn`, nl pack) matches only the grouped
 //! `YY.MM.DD-SSS.CC` form (dot, space, nbsp or hyphen between any of the
 //! five groups), with a mod-97 check digit against either the pre- or
@@ -1586,6 +1592,27 @@ fn scrub_gb_vat(text: &str) -> (Option<String>, u32) {
     )
 }
 
+fn gb_driving_licence_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        let sp = id_space();
+        Regex::new(&format!(
+            r"\b[A-Z](?:[A-Z]{{4}}|[A-Z]{{3}}9|[A-Z]{{2}}99|[A-Z]999|9999){sp}?[0-9](?:[05][1-9]|[16][0-2])(?:0[1-9]|[12][0-9]|3[01])[0-9]{sp}?[A-Z][A-Z9][0-9][A-Z0-9]{{2}}\b"
+        ))
+        .unwrap()
+    })
+}
+
+fn scrub_gb_driving_licence(text: &str) -> (Option<String>, u32) {
+    replace_matches(
+        text,
+        gb_driving_licence_re(),
+        "[PASSPORT]",
+        |_, _, _| true,
+        false,
+    )
+}
+
 fn nhs_res() -> &'static [Regex] {
     static RES: OnceLock<Vec<Regex>> = OnceLock::new();
     RES.get_or_init(|| {
@@ -2586,6 +2613,10 @@ fn build_detectors(mask: u8) -> Vec<Detector> {
         pack.push(Detector {
             category: PiiCategory::VatId,
             scrub: scrub_gb_vat,
+        });
+        pack.push(Detector {
+            category: PiiCategory::Passport,
+            scrub: scrub_gb_driving_licence,
         });
     }
     if mask != 0 {
