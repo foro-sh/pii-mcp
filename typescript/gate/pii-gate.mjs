@@ -819,6 +819,17 @@ function scrubGbVat(text) {
   return replaceMatches(text, GB_VAT_RE, "[VAT_ID]", gbVatValid);
 }
 var gbVatDetector = { type: "vat_id", scrub: scrubGbVat };
+var GB_DRIVING_LICENCE_RE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_])[A-Z](?:[A-Z]{4}|[A-Z]{3}9|[A-Z]{2}99|[A-Z]999|9999)${ID_SPACE}?[0-9](?:[05][1-9]|[16][0-2])(?:0[1-9]|[12][0-9]|3[01])[0-9]${ID_SPACE}?[A-Z][A-Z9][0-9][A-Z0-9]{2}(?![\p{L}\p{N}_])`,
+  "gu"
+);
+function scrubGbDrivingLicence(text) {
+  return replaceMatches(text, GB_DRIVING_LICENCE_RE, "[PASSPORT]");
+}
+var gbDrivingLicenceDetector = {
+  type: "passport",
+  scrub: scrubGbDrivingLicence
+};
 var NHS_GROUP_SEP = String.raw`[ \-${GROUP_SPACES}${GROUP_DASHES}]`;
 var NHS_RES = [ID_SPACE, ID_DASH].map(
   (sep) => new RegExp(
@@ -1463,6 +1474,7 @@ function detectorsFor(languages) {
   const pack = [...UNIVERSAL_DETECTORS];
   if (langs.includes("en")) {
     pack.push(gbVatDetector);
+    pack.push(gbDrivingLicenceDetector);
   }
   if (langs.length > 0) {
     pack.push(phoneInternationalDetector);

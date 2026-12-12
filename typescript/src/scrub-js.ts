@@ -26,6 +26,8 @@
  * The UK VAT number runs right after the universal detectors when ``en``:
  * the international phone form reads ``GB 001 7891 92`` as a ``00`` dial
  * prefix, and BSN / SSN take the bare body of ``GB 123456782``.
+ * The UK driving licence number runs right after it, before any phone or
+ * digit-run detector can take its 6-digit middle group.
  *
  * MCP binary content is left unscrubbed (foro-pii ``binaryKey`` parity): on an
  * object with ``type`` of ``image`` or ``audio`` and a string ``data``, that
@@ -44,6 +46,7 @@ import {
   dobDeDetector,
   dobEnDetector,
   dobNlDetector,
+  gbDrivingLicenceDetector,
   gbVatDetector,
   itinDetector,
   nhsDetector,
@@ -150,6 +153,7 @@ function detectorsFor(
   const pack: Detector[] = [...UNIVERSAL_DETECTORS];
   if (langs.includes("en")) {
     pack.push(gbVatDetector);
+    pack.push(gbDrivingLicenceDetector);
   }
   if (langs.length > 0) {
     pack.push(phoneInternationalDetector);
