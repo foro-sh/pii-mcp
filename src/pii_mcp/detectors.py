@@ -71,6 +71,16 @@ Patterns:
   are 100 or above (python-stdnum ``stdnum/gb/vat.py``). Government and
   health-authority numbers (``GBGD`` / ``GBHA``) have no check and are left
   out.
+- UK driving licence number (``passport``): the 16-character DVLA driver
+  number, uppercase only, compact or in its printed groups ``MORGA 753116
+  SM9IJ`` (single space or nbsp between groups). Five surname letters padded
+  with ``9`` (``LEE99``), the decade digit of the birth year, the birth month
+  ``01``-``12`` or ``51``-``62`` (women), the day ``01``-``31``, the last
+  digit of the year, two initials (the second may be ``9``), a digit and two
+  check characters. The check characters have no public algorithm, so the
+  match is format-only, gated on those positions and ranges. The 2-digit
+  issue number printed after it on the card is left alone. Northern Ireland
+  licences (8 random digits) are left out.
 - German Steuer-IdNr (tax_id): 11 digits, compact or grouped ``12 345 678 901``,
   with structure + mod-11/10 check.
 - German USt-IdNr (``vat_id``): uppercase ``DE`` + 9 digits, compact or
@@ -1204,6 +1214,19 @@ def _scrub_gb_vat(text: str) -> tuple[str, int]:
 
 
 gb_vat_detector = Detector(type="vat_id", scrub=_scrub_gb_vat)
+
+GB_DRIVING_LICENCE_RE = re.compile(
+    r"\b[A-Z](?:[A-Z]{4}|[A-Z]{3}9|[A-Z]{2}99|[A-Z]999|9999)"
+    rf"{_ID_SPACE}?[0-9](?:[05][1-9]|[16][0-2])(?:0[1-9]|[12][0-9]|3[01])[0-9]"
+    rf"{_ID_SPACE}?[A-Z][A-Z9][0-9][A-Z0-9]{{2}}\b"
+)
+
+
+def _scrub_gb_driving_licence(text: str) -> tuple[str, int]:
+    return _replace_matches(text, GB_DRIVING_LICENCE_RE, "[PASSPORT]")
+
+
+gb_driving_licence_detector = Detector(type="passport", scrub=_scrub_gb_driving_licence)
 
 # Compact, or the ``12 345 678 901`` grouping printed on Steuerbescheide and
 # payslips (single space / nbsp between groups).

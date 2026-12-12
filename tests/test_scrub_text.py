@@ -694,6 +694,66 @@ class TestGbVat:
         assert result["counts"]["bsn"] == 0
 
 
+class TestGbDrivingLicence:
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "MORGA753116SM9IJ",
+            "MORGA 753116 SM9IJ",
+            "MORGA\xa0753116\xa0SM9IJ",
+            "LEE99862225J99AB",
+            "SMITH051019JA9AB",
+            "O9999702108J9901",
+        ],
+    )
+    def test_masks_valid_number(self, value: str) -> None:
+        result = scrub_text(f"Licence {value} on file", languages=["en"])
+        assert result["text"] == "Licence [PASSPORT] on file"
+        assert result["counts"]["passport"] == 1
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "MORGA713116SM9IJ",
+            "MORGA750116SM9IJ",
+            "MORGA763116SM9IJ",
+            "MORGA705006SM9IJ",
+            "MORGA705326SM9IJ",
+            "ABCDE123456AB1CD",
+            "MO9GA753116SM9IJ",
+            "MORGA7531169M9IJ",
+            "MORGA753116SMXIJ",
+            "morga753116sm9ij",
+            "XMORGA753116SM9IJ",
+            "MORGA753116SM9IJX",
+        ],
+    )
+    def test_rejects_invalid_number(self, value: str) -> None:
+        result = scrub_text(value, languages=["en"])
+        assert result["text"] == value
+        assert result["counts"]["passport"] == 0
+
+    def test_keeps_the_issue_number(self) -> None:
+        result = scrub_text("MORGA753116SM9IJ 35", languages=["en"])
+        assert result["text"] == "[PASSPORT] 35"
+
+    def test_disabled_without_en(self) -> None:
+        result = scrub_text("MORGA753116SM9IJ", languages=["nl", "de"])
+        assert result["text"] == "MORGA753116SM9IJ"
+        assert result["counts"]["passport"] == 0
+
+    def test_masks_in_json_and_csv(self) -> None:
+        result = scrub_text('{"licence":"MORGA753116SM9IJ"}', languages=["en"])
+        assert result["text"] == '{"licence":"[PASSPORT]"}'
+        result = scrub_text("driver,MORGA 753116 SM9IJ,valid", languages=["en"])
+        assert result["text"] == "driver,[PASSPORT],valid"
+
+    def test_masks_with_every_pack(self) -> None:
+        result = scrub_text("Licence no. MORGA753116SM9IJ", languages=["en", "nl", "de"])
+        assert result["text"] == "Licence no. [PASSPORT]"
+        assert result["counts"]["passport"] == 1
+
+
 class TestTaxId:
     def test_masks_valid_idnr(self) -> None:
         result = scrub_text("IdNr 36574261809 gespeichert", languages=["de"])

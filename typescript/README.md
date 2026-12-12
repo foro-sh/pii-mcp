@@ -3,9 +3,10 @@
 Pattern-based PII redaction for MCP servers (regex + checksums). Same detectors
 as the Python package: emails, IBANs, cards, BICs, MACs, IMEIs, IPs, coordinates,
 BSNs, Belgian national register numbers, US SSNs and ITINs, UK National
-Insurance, NHS and VAT numbers, German tax IDs, Dutch BTW-ids, Dutch and German
-passport/ID numbers, phones, street + house number addresses, Dutch and UK
-postcodes, Dutch license plates, and dates of birth after a birth label.
+Insurance, NHS, VAT and driving licence numbers, German tax IDs, Dutch BTW-ids,
+Dutch and German passport/ID numbers, phones, street + house number addresses,
+Dutch and UK postcodes, Dutch license plates, and dates of birth after a birth
+label.
 Language packs: `en`, `nl`, and opt-in `de`.
 
 FastMCP middleware stays Python-only (`pii_mcp.fastmcp`); this package is the

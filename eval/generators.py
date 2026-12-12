@@ -391,6 +391,30 @@ def _passport_de_bad_check_digit(r: R) -> str:
     return nine + str((_de_doc_check_digit(nine) + 1) % 10)
 
 
+def driving_licence_gb(r: R) -> str:
+    """A GB driving licence number (DVLA driver number), compact or in its
+    printed ``MORGA 753116 SM9IJ`` groups.
+
+    Surname padded to five with ``9``, decade digit, birth month (+50 for
+    women), day, year digit, two initials (``9`` without a second), a digit
+    (usually ``9``) and two check characters, which have no public algorithm.
+    """
+    letters = string.ascii_uppercase
+    surname = "".join(r.choice(letters) for _ in range(r.choice((5, 5, 5, 4, 3, 2, 1)))).ljust(5, "9")
+    month = r.randint(1, 12) + r.choice((0, 50))
+    birth = f"{r.choice(string.digits)}{month:02d}{r.randint(1, 31):02d}{r.choice(string.digits)}"
+    tail = (
+        r.choice(letters)
+        + r.choice(letters + "9")
+        + r.choice("9999" + string.digits)
+        + "".join(r.choice(letters + string.digits) for _ in range(2))
+    )
+    if r.random() < 0.6:
+        return surname + birth + tail
+    sep = " " if r.random() < 0.85 else "\xa0"
+    return sep.join((surname, birth, tail))
+
+
 def phone_nl(r: R) -> str:
     mobile = "6" + _digits(r, 8)
     return r.choice(
@@ -622,6 +646,7 @@ PII: list[tuple[str, Callable[[R], str], tuple[str, ...]]] = [
     ("vat_id", vat_gb, ("en",)),
     ("passport", passport_nl, ("nl",)),
     ("passport", passport_de, ("de",)),
+    ("passport", driving_licence_gb, ("en",)),
     ("phone", phone_nl, ("nl",)),
     ("phone", phone_en, ("en",)),
     ("phone", phone_de, ("de",)),
@@ -674,6 +699,9 @@ CLEAN: list[tuple[str, Callable[[R], str]]] = [
     ("de_passport_bad_check_digit", _passport_de_bad_check_digit),
     ("de_passport_base64", lambda r: f"aGVsbG8{passport_de(r)}d29ybGQ="),
     ("de_passport_order_ref", lambda r: f"ORD-2024-{r.randint(1, 999999):06d}"),
+    ("gb_licence_bad_month", lambda r: f"MORGA7{r.choice(['00', '13', '50', '63'])}116SM9IJ"),
+    ("gb_licence_lowercase", lambda r: "morga753116sm9ij"),
+    ("licence_key", lambda r: _chars(r, string.ascii_uppercase + string.digits, 16)),
     ("uuid", lambda r: str(uuid.UUID(int=r.getrandbits(128), version=4))),
     ("sha256", lambda r: f"{r.getrandbits(256):064x}"),
     ("git_sha", lambda r: f"commit {r.getrandbits(160):040x}"),

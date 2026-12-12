@@ -244,6 +244,58 @@ describe("scrubText", () => {
     expect(result.counts.ssn).toBe(0);
   });
 
+  it("masks valid UK driving licence numbers in the en pack", () => {
+    for (const value of [
+      "MORGA753116SM9IJ",
+      "MORGA 753116 SM9IJ",
+      "MORGA\u00a0753116\u00a0SM9IJ",
+      "LEE99862225J99AB",
+      "SMITH051019JA9AB",
+      "O9999702108J9901",
+    ]) {
+      const result = scrubText(`Licence ${value} on file`, { languages: ["en"] });
+      expect(result.text).toBe("Licence [PASSPORT] on file");
+      expect(result.counts.passport).toBe(1);
+    }
+    expect(scrubText("MORGA753116SM9IJ 35", { languages: ["en"] }).text).toBe("[PASSPORT] 35");
+  });
+
+  it("rejects malformed UK driving licence numbers and leaves them outside the en pack", () => {
+    for (const value of [
+      "MORGA713116SM9IJ",
+      "MORGA750116SM9IJ",
+      "MORGA763116SM9IJ",
+      "MORGA705006SM9IJ",
+      "MORGA705326SM9IJ",
+      "ABCDE123456AB1CD",
+      "MO9GA753116SM9IJ",
+      "MORGA7531169M9IJ",
+      "MORGA753116SMXIJ",
+      "morga753116sm9ij",
+      "XMORGA753116SM9IJ",
+      "MORGA753116SM9IJX",
+    ]) {
+      const result = scrubText(value, { languages: ["en"] });
+      expect(result.text).toBe(value);
+      expect(result.counts.passport).toBe(0);
+    }
+    expect(scrubText("MORGA753116SM9IJ", { languages: ["nl", "de"] }).text).toBe(
+      "MORGA753116SM9IJ",
+    );
+  });
+
+  it("masks a UK driving licence number in JSON and CSV and with every pack", () => {
+    expect(scrubText('{"licence":"MORGA753116SM9IJ"}', { languages: ["en"] }).text).toBe(
+      '{"licence":"[PASSPORT]"}',
+    );
+    expect(scrubText("driver,MORGA 753116 SM9IJ,valid", { languages: ["en"] }).text).toBe(
+      "driver,[PASSPORT],valid",
+    );
+    const result = scrubText("Licence no. MORGA753116SM9IJ", { languages: ["en", "nl", "de"] });
+    expect(result.text).toBe("Licence no. [PASSPORT]");
+    expect(result.counts.passport).toBe(1);
+  });
+
   it("masks dotted IBAN, email+IBAN glue, spaced SSN/BSN, and dotted IMEI", () => {
     expect(scrubText("NL91.ABNA.0417.1643.00").text).toBe("[IBAN]");
     expect(scrubText("ada@example.comNL91ABNA0417164300").text).toBe(
